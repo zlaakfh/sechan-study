@@ -655,7 +655,7 @@
 
     const md = await ensureMd(unitId);
     const meta = window.STUDY_UNITS[unitId] || {};
-    const p = progW(unitId);
+    const p = prog(unitId);
 
     if (state.slide >= md.slides.length) state.slide = 0;
     if (!p.slides) p.slides = [];
