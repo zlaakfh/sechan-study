@@ -87,6 +87,14 @@ scripts/study.sh     # 클피용 읽기/쓰기 CLI
 3. `content/units/<id>.md` 작성 — `## 제목`으로 시작하는 슬라이드를 `<!--slide-->` 로 구분, 코드는 ` ```python title="..." ` 펜스
 4. `index.html`의 `?v=` 캐시 버전을 올려 배포
 
+
+## 배포 방식
+
+- GitHub Pages가 `gh-pages` 브랜치를 바라보고 있습니다(브랜치 push로 자동 활성화).
+- 내용을 고칠 때: `git push origin main` 후 `git push origin main:gh-pages` (두 브랜치를 맞춰야 사이트에 반영).
+- 정적 파일만 쓰므로 빌드 단계가 없습니다. `index.html`의 `?v=` 캐시 버전을 올리면 폰에 남은 옛 화면을 피할 수 있습니다.
+- 정적 HTML은 GitHub Pages가 약 10분 캐시하므로, 배포 직후에는 새로고침을 한 번 해야 최신 화면이 보일 수 있습니다.
+
 ## 주의
 
 - 저장소가 공개이므로 PIN은 **화면 잠금**일 뿐입니다.
