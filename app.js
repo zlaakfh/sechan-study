@@ -341,7 +341,7 @@
    */
   function mergeData(local, remote) {
     const out = Object.assign(defaultData(), local || {});
-    remote = remote || {};
+    remote = migrateData(Object.assign(defaultData(), remote || {}));
     out.progress = Object.assign({}, (local && local.progress) || {});
     const rp = remote.progress || {};
     Object.keys(rp).forEach((uid) => {
@@ -598,7 +598,8 @@
       if (!r) { delete d.review[k]; return; }
       if (k.indexOf('::') < 0) {
         const nk = reviewKey(r.unitId || '', k);
-        d.review[nk] = Object.assign({ qid: k }, r);
+        const prev = d.review[nk];
+        if (!prev || (r.at || '') > (prev.at || '')) d.review[nk] = Object.assign({ qid: k }, r);
         delete d.review[k];
       } else if (!r.qid) {
         r.qid = k.split('::').pop();
