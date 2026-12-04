@@ -88,7 +88,7 @@
     const M = [];
     for (let i = 0; i < d; i++) {
       const row = [];
-      for (let j = 0; j < d; j++) row.push((i === j ? 1.9 : 0) + (rnd() - 0.5) * scale);
+      for (let j = 0; j < d; j++) row.push((i === j ? 2.2 : 0) + (rnd() - 0.5) * scale);
       M.push(row);
     }
     return M;
@@ -486,7 +486,7 @@
         g.beginPath(); g.moveTo(imgC[0] - 8, imgC[1]); g.lineTo(imgC[0] + 8, imgC[1]);
         g.moveTo(imgC[0], imgC[1] - 8); g.lineTo(imgC[0], imgC[1] + 8); g.stroke();
 
-        const fpx = st.f * (imgW / 640);  // 640px 기준 초점거리를 표시 크기에 맞춤
+        const fpx = st.f * (imgW / 640) * 0.62;  // 640px 기준 초점거리를 표시 크기에 맞춤
         const project = (p) => {
           const pc = [p[0], p[1], p[2] + st.dist];
           if (pc[2] <= 0.05) return null;
