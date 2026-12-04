@@ -517,7 +517,7 @@
           (uv0 ? `픽셀 = (${uv0.map((v) => v.toFixed(1)).join(', ')})` : `픽셀 = 정의되지 않음 (Z ≤ 0)`);
         const locked = Math.abs(st.pitch) >= 89;
         warn.textContent = locked
-          ? '⚠️ pitch가 ±90°에 도달해 yaw축과 roll축이 겹칩니다 — 짐벌락. 세 축이 같은 방향으로 접히는 것을 3D 뷰에서 확인하세요.'
+          ? '⚠️ pitch가 ±90°에 도달해 yaw축과 roll축이 겹칩니다 — 짐벌락. 두 축이 같은 방향으로 접히는 것을 3D 뷰에서 확인하세요.'
           : '카메라는 z축 앞(+z)을 보고, 큐브는 카메라에서 거리만큼 떨어져 있습니다. f를 키우면 망원처럼 확대됩니다.';
       }
       const onResize = () => draw();
@@ -710,10 +710,23 @@
   };
 
   /* ══════════════════════════ 6. 건강보험료 계산기 ══════════════════════════ */
+  function factNow(key, fallback) {
+    const all = (window.STUDY_FACTS && window.STUDY_FACTS.facts) || {};
+    const f = all[key];
+    if (!f || !f.values) return fallback;
+    const d = new Date();
+    const t = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    for (const v of f.values) { if (t >= v.from && (!v.to || t <= v.to)) return v.value; }
+    return fallback;
+  }
+
   VIZ.insurance = {
     init(el) {
       el.innerHTML = '';
-      const RATE = 0.0719, LTC = 0.1314, HALF = 0.5;
+      const RATE = factNow('health.rate', 7.19) / 100;
+      const LTC = factNow('ltc.rate_of_health', 13.14) / 100;
+      const HALF = 0.5;
+      const floor10 = (x) => Math.floor(x / 10) * 10;
       const state = { pay: 3000000, income: 1800, asset: 2 };
       const wrap = document.createElement('div');
       wrap.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,1fr);gap:16px;align-items:start';
@@ -750,18 +763,19 @@
         inc.b.textContent = state.income.toLocaleString('ko-KR');
         asset.b.textContent = state.asset.toFixed(1);
 
-        const healthTotal = state.pay * RATE;
-        const ltcTotal = healthTotal * LTC;
-        const emp = (healthTotal + ltcTotal) * HALF;
+        const healthTotal = floor10(state.pay * RATE);
+        const ltcTotal = floor10(healthTotal * LTC);
+        const emp = floor10(healthTotal * HALF) + floor10(ltcTotal * HALF);
         const boss = emp;
 
         out.textContent =
-          `건강보험료  전체 ${Math.round(healthTotal).toLocaleString('ko-KR')}원\n` +
-          `             본인 ${Math.round(healthTotal * HALF).toLocaleString('ko-KR')}원 · 사업주 ${Math.round(healthTotal * (1 - HALF)).toLocaleString('ko-KR')}원\n` +
-          `장기요양보험료 전체 ${Math.round(ltcTotal).toLocaleString('ko-KR')}원\n` +
-          `             본인 ${Math.round(ltcTotal * HALF).toLocaleString('ko-KR')}원\n` +
+          `요율  건강 ${(RATE * 100).toFixed(2)}% · 요양 ${(LTC * 100).toFixed(2)}%(건보 대비)\n` +
+          `건강보험료  전체 ${healthTotal.toLocaleString('ko-KR')}원\n` +
+          `             본인 ${floor10(healthTotal * HALF).toLocaleString('ko-KR')}원 · 사업주 ${floor10(healthTotal * (1 - HALF)).toLocaleString('ko-KR')}원\n` +
+          `장기요양보험료 전체 ${ltcTotal.toLocaleString('ko-KR')}원\n` +
+          `             본인 ${floor10(ltcTotal * HALF).toLocaleString('ko-KR')}원\n` +
           `────────────────────────────\n` +
-          `본인 부담 합계  ${Math.round(emp).toLocaleString('ko-KR')}원\n` +
+          `본인 부담 합계  ${emp.toLocaleString('ko-KR')}원  (10원 미만 절사)\n` +
           `세전 대비 ${(emp / state.pay * 100).toFixed(2)}%`;
 
         // stacked bar
@@ -814,6 +828,122 @@
       const onResize = () => update();
       window.addEventListener('resize', onResize);
       requestAnimationFrame(update);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
+  /* ══════════════════════════ 7. 렌즈 왜곡 k1·k2 ══════════════════════════ */
+  VIZ.distortion = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(720, 480);
+      canvas.dataset.ratio = '0.667';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { k1: -0.25, k2: 0.03 };
+      const k1 = ctrl('k1 (방사 왜곡 1차)', { min: -0.6, max: 0.6, step: 0.01, value: -0.25 });
+      const k2 = ctrl('k2 (방사 왜곡 2차)', { min: -0.4, max: 0.4, step: 0.01, value: 0.03 });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(k1.wrap, k2.wrap, note, readout);
+
+      const F = 480;               // 픽셀 초점거리(표시용)
+      const LIM = 0.62;            // 정규화 좌표 범위
+      const model = (x, y) => {
+        const r2 = x * x + y * y;
+        const f = 1 + st.k1 * r2 + st.k2 * r2 * r2;
+        return [x * f, y * f];
+      };
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+        const cx = W / 2, cy = H / 2;
+        g.fillStyle = panelBg();
+        g.fillRect(0, 0, W, H);
+
+        // 프레임
+        g.strokeStyle = line(); g.lineWidth = 1.2;
+        g.strokeRect(cx - F * LIM, cy - F * LIM, F * LIM * 2, F * LIM * 2);
+
+        const N = 12;
+        // 이상적 격자 (점선, 회색)
+        g.setLineDash([4, 4]); g.strokeStyle = 'rgba(120,120,140,.55)'; g.lineWidth = 1;
+        for (let i = 0; i <= N; i++) {
+          const t = -LIM + (2 * LIM) * i / N;
+          g.beginPath(); g.moveTo(cx + F * t, cy - F * LIM); g.lineTo(cx + F * t, cy + F * LIM); g.stroke();
+          g.beginPath(); g.moveTo(cx - F * LIM, cy + F * t); g.lineTo(cx + F * LIM, cy + F * t); g.stroke();
+        }
+        g.setLineDash([]);
+
+        // 왜곡된 격자 (실선)
+        g.strokeStyle = '#4f46e5'; g.lineWidth = 1.6;
+        for (let i = 0; i <= N; i++) {
+          const t = -LIM + (2 * LIM) * i / N;
+          g.beginPath();
+          for (let j = 0; j <= N * 2; j++) {
+            const s = -LIM + (2 * LIM) * j / (N * 2);
+            const d = model(t, s);
+            const px = cx + F * d[0], py = cy + F * d[1];
+            if (j === 0) g.moveTo(px, py); else g.lineTo(px, py);
+          }
+          g.stroke();
+          g.beginPath();
+          for (let j = 0; j <= N * 2; j++) {
+            const s = -LIM + (2 * LIM) * j / (N * 2);
+            const d = model(s, t);
+            const px = cx + F * d[0], py = cy + F * d[1];
+            if (j === 0) g.moveTo(px, py); else g.lineTo(px, py);
+          }
+          g.stroke();
+        }
+
+        // 중심·코너 표시
+        g.fillStyle = muted(); g.font = '11px -apple-system,sans-serif'; g.textAlign = 'center';
+        g.fillText('중심(주점)', cx, cy - 8);
+        g.beginPath(); g.arc(cx, cy, 3, 0, TAU); g.fill();
+        const corner = model(LIM, LIM);
+        g.fillStyle = '#ef4444';
+        g.beginPath(); g.arc(cx + F * corner[0], cy + F * corner[1], 4, 0, TAU); g.fill();
+        g.fillText('코너', cx + F * corner[0], cy + F * corner[1] - 8);
+
+        const kind = st.k1 < -0.005 ? '술통형(barrel) — 가장자리가 중심 쪽으로 오므라듦'
+          : st.k1 > 0.005 ? '실패형/바늘꽂이형(pincushion) — 가장자리가 바깥으로 부풀어 오름'
+            : '왜곡 없음 (k1 = 0)';
+        const r = Math.hypot(LIM, LIM);
+        const disp = (Math.hypot(corner[0], corner[1]) - r) * F;
+        readout.textContent =
+          `k1 = ${st.k1.toFixed(2)} · k2 = ${st.k2.toFixed(2)}\\n` +
+          `모양: ${kind}\\n` +
+          `코너 반경 변화: ${disp >= 0 ? '+' : ''}${disp.toFixed(1)} px  (f=${F}, 정규화 반경 ${r.toFixed(2)})\\n` +
+          `모델: r² = x²+y²,  x_d = x(1 + k1 r² + k2 r⁴)`;
+        note.textContent = '점선이 왜곡 없는 이상 격자, 실선이 실제 렌즈에서 관측되는 격자입니다. k2를 키우면 바깥쪽에서 k1과 반대 방향으로 작용해 모양이 뒤집히는 것을 볼 수 있습니다.';
+      }
+
+      const sync = () => {
+        st.k1 = parseFloat(k1.input.value);
+        st.k2 = parseFloat(k2.input.value);
+        k1.b.textContent = st.k1.toFixed(2);
+        k2.b.textContent = st.k2.toFixed(2);
+        draw();
+      };
+      k1.input.addEventListener('input', sync);
+      k2.input.addEventListener('input', sync);
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
       return () => window.removeEventListener('resize', onResize);
     }
   };

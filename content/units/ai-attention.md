@@ -80,7 +80,7 @@ $$\frac{\partial p_i}{\partial z_i}=p_i(1-p_i)\quad\xrightarrow{\;p_i\to1\;}\qua
 
 $\sqrt{d_k}$ 로 나누면 분산이 1로 돌아와 logit이 적당히 퍼진 영역에 머물고, 야코비안이 살아 있습니다.
 
-> **실무 감각** — "스케일을 빼면 큰 모델이 발산한다"는 것은 논문의 주장이 아니라 재현되는 현상입니다. bf16으로 학습할 때 logit이 커지면 softmax에서 정밀도까지 잃습니다. 스케일은 안전장치이기도 합니다.
+> **실무 감각** — 스케일을 빼면 대개는 **학습이 느려지거나 불안정해지는** 정도로 나타나고, 깊은 모델·큰 학습률에서는 실제로 발산하기도 합니다. "스케일을 빼면 무조건 발산"은 과장입니다. 최근 모델은 QK-norm이나 logit soft-cap을 함께 쓰기도 합니다. bf16에서는 logit이 커지면 softmax에서 정밀도까지 잃습니다.
 
 <!--slide-->
 ## Mask — 미래를 가리는 두 가지 방법
@@ -96,9 +96,9 @@ softmax 전에 더하면 $e^{-\infty}=0$ 이 되어 가중치가 정확히 0이 
 | 구조 | self-attention | cross-attention |
 |---|---|---|
 | 인코더 | 양방향(mask 없음) | — |
-| 디코더 | causal mask | 인코더 전체를 K,V로 (mask 없음) |
+| 디코더 | causal mask | 인코더 전체를 K,V로 + **인코더 padding mask** |
 
-> **구현 팁** — `-inf` 를 그대로 쓰면 float16에서 `nan` 이 날 수 있습니다. 보통 `-1e9` 같은 큰 음수를 씁니다. 마스크를 곱하는 위치(softmax 전/후)와 dtype을 항상 함께 확인하세요.
+> **구현 팁** — fp16의 최댓값은 65504라서 `-1e9` 도 결국 `-inf` 가 됩니다. 그러니 "`-1e9` 를 쓰면 nan이 안 난다"는 설명은 틀렸습니다. NaN의 진짜 원인은 **한 행이 전부 마스크되는 경우**(예: 패딩 토큰이 query인 행)입니다. softmax가 전부 $-\infty$ 인 행에서 $0/0$ 이 되기 때문입니다. 해결은 ① 마스크 값을 `torch.finfo(dtype).min` 처럼 그 dtype에서 유한한 최솟값으로 넣고 ② 전부 마스크된 행은 softmax 뒤에 0으로 채우는 것입니다. 마스크를 softmax **뒤에** 곱하면 행 합이 1이 아니게 되므로 위치도 함께 확인하세요.
 
 <!--slide-->
 ## Multi-head — 하나의 시선으로는 부족하다
@@ -111,7 +111,7 @@ $$\mathrm{MHA}(X)=\mathrm{Concat}(\mathrm{head}_1,\dots,\mathrm{head}_h)\,W^O$$
 - $W_i^Q, W_i^K \in \mathbb{R}^{d\times d_k}$, $d_k=d/h$
 - $W^O \in \mathbb{R}^{h d_v \times d}$
 
-헤드마다 부분공간을 나눠 보므로 **파라미터와 연산은 단일 헤드와 거의 같습니다**. 공짜로 여러 관점을 얻는 셈입니다.
+헤드마다 부분공간을 나눠 보므로 **파라미터와 FLOPs는 단일 헤드와 거의 같습니다**. 공짜로 여러 관점을 얻는 셈입니다. 다만 attention map을 저장하는 **메모리는 헤드 수 $h$ 에 비례**해 커집니다($b\cdot h\cdot n^2$). 학습 때 activation 메모리가 늘어나는 이유입니다.
 
 연구자들은 헤드마다 역할이 다르다는 것을 관찰했습니다. 문법적 의존을 따라가는 헤드, 앞 토큰만 보는 헤드, 특정 토큰(예: 마침표)에 반응하는 헤드, induction head(반복 패턴 완성) 등입니다. 일부 헤드는 잘라도 성능이 거의 안 변합니다(head pruning).
 
@@ -120,13 +120,13 @@ $$\mathrm{MHA}(X)=\mathrm{Concat}(\mathrm{head}_1,\dots,\mathrm{head}_h)\,W^O$$
 <!--slide-->
 ## 위치 정보 — attention은 순서를 모른다
 
-토큰을 임의로 섞어도 attention의 출력은 같은 방식으로 섞일 뿐입니다(permutation equivariant). "개가 사람을 물었다"와 "사람이 개를 물었다"가 같은 표현이 됩니다.
+토큰을 임의로 섞어도 attention의 출력은 같은 방식으로 섞일 뿐입니다(permutation equivariant). "dog bites man"과 "man bites dog"가 같은 표현이 됩니다. 한국어로 "개가 사람을"과 "사람이 개를"을 예로 들면 조사(가/를) 때문에 토큰 자체가 달라져서, 위치가 없어도 구분되는 것처럼 보입니다. 그래서 예시는 영어나 조사 없는 토큰열로 드는 것이 안전합니다.
 
 **정현파 위치 인코딩** (원논문):
 
 $$PE_{(pos,\,2i)}=\sin\!\left(\frac{pos}{10000^{2i/d}}\right),\qquad PE_{(pos,\,2i+1)}=\cos\!\left(\frac{pos}{10000^{2i/d}}\right)$$
 
-주파수가 기하급수적으로 늘어나서, 상대 위치 $k$ 만큼 이동하는 것이 **고정된 선형 변환**으로 표현됩니다. 학습 파라미터가 늘지 않고 길이 외삽도 어느 정도 됩니다.
+파장이 $2\pi$ 에서 $10000\cdot 2\pi$ 까지 기하급수적으로 늘어납니다. 그래서 상대 위치 $k$ 만큼 이동하는 것이 **고정된 선형 변환**으로 표현됩니다. 학습 파라미터는 늘지 않지만, 정현파 PE의 **길이 외삽은 실측상 약합니다**(ALiBi 논문이 이를 지적합니다). 학습 길이의 1.5~2배를 넘으면 성능이 떨어지는 경우가 많습니다.
 
 **요즘의 선택지**
 
@@ -150,6 +150,15 @@ x = x + FFN(LN(x))        # 토큰별 비선형 변환
 - **Residual**: 항등 경로를 만들어 기울기를 실어 나릅니다.
 - **LayerNorm**: 시퀀스 길이에 무관하게 특징 축으로 정규화. BatchNorm은 배치·길이에 의존해 부적합합니다.
 
+**Pre-LN vs Post-LN** — 원논문은 잔차를 더한 **뒤에** 정규화하는 Post-LN이었습니다.
+
+```text
+Post-LN:  x = LN(x + MHA(x))      x = LN(x + FFN(x))
+Pre-LN :  x = x + MHA(LN(x))      x = x + FFN(LN(x))
+```
+
+Pre-LN은 잔차 스트림이 정규화를 거치지 않아 **항등 경로**에 가깝고, 깊은 층에서도 기울기가 잘 흐릅니다. 그래서 warmup 의존이 줄고 깊은 모델이 안정적으로 학습됩니다. 반대로 Post-LN은 같은 깊이에서 표현력이 더 좋다는 보고도 있어, 과제에 따라 선택이 갈립니다.
+
 **비용 구조** (길이 $n$, 차원 $d$)
 
 | 연산 | 시간 | 메모리 |
@@ -160,18 +169,18 @@ x = x + FFN(LN(x))        # 토큰별 비선형 변환
 
 $n$ 이 커지면 attention이, $d$ 가 커지면 FFN이 지배합니다. FlashAttention은 attention 행렬을 HBM에 통째로 쓰지 않고 타일 단위로 계산해 **IO를 줄이는** 기법이고, 수학적으로는 같은 값을 냅니다. GQA/MQA는 KV cache를 헤드끼리 공유해 추론 메모리를 줄입니다.
 
-> **점검** — "attention이 $O(n^2)$ 이라 긴 문맥이 비싸다"는 말은 절반만 맞습니다. 학습은 $n^2$ 이지만, 생성 시에는 KV cache 덕분에 스텝당 비용이 선형입니다. 대신 메모리가 선형으로 쌓입니다.
+> **점검** — "attention이 $O(n^2)$ 이라 긴 문맥이 비싸다"는 말은 절반만 맞습니다. **스텝당** 비용은 KV cache 덕분에 $O(nd)$ 로 선형이지만, $n$ 토큰을 끝까지 생성하는 **총비용은 $O(n^2)$** 이고 prefill(프롬프트 전체 처리)도 $O(n^2)$ 입니다. 대신 KV cache 메모리가 $O(n\cdot L\cdot d)$ 로 선형으로 쌓입니다.
 
 <!--slide-->
 ## softmax의 역전파 — 야코비안에서 출발
 
 $p=\mathrm{softmax}(z)$, 손실 $L$, $g=\partial L/\partial p$ 라고 둡니다.
 
-$$\frac{\partial p_i}{\partial z_j}=p_i(\delta_{ij}-p_j)$$
+$$\frac{\partial p_j}{\partial z_i}=p_j(\delta_{ji}-p_i)$$
 
 연쇄법칙으로 합치면 유명한 형태가 나옵니다.
 
-$$\frac{\partial L}{\partial z_i}=\sum_j g_j\,p_i(\delta_{ij}-p_j)=p_i\Big(g_i-\sum_j p_j g_j\Big)$$
+$$\frac{\partial L}{\partial z_i}=\sum_j g_j\,p_j(\delta_{ji}-p_i)=p_i\Big(g_i-\sum_j p_j g_j\Big)$$
 $$\boxed{\;\frac{\partial L}{\partial z}=p\odot\big(g-(g\cdot p)\mathbf{1}\big)\;}$$
 
 해석: **"내 확률 × (내가 받은 기울기 − 평균 기울기)"**. 평균보다 더 받은 쪽은 확률을 올리고, 덜 받은 쪽은 내립니다.
@@ -189,10 +198,10 @@ $$\frac{\partial L}{\partial Q}=\frac{1}{\sqrt{d_k}}\frac{\partial L}{\partial S
 
 attention은 강력하지만 잘 다뤄야 합니다.
 
-- **warmup**: 초반에는 작은 학습률로. 초기 attention 분포가 아직 무의미한데 큰 업데이트가 들어가면 붕괴합니다.
+- **warmup**: 초반에는 작은 학습률로. 초기에는 gradient 분산이 커서 큰 업데이트가 불안정을 만들 수 있습니다. 다만 최근에는 warmup 없이도 학습되는 사례가 많아, "warmup이 반드시 필요하다"는 설명은 약해졌습니다.
 - **gradient clipping**: 보통 norm 1.0. attention logit 폭주를 막습니다.
 - **bf16 + master weights**: softmax와 LayerNorm은 정밀도에 민감합니다.
-- **dropout**: attention 가중치에도 겁니다. 과적합 방지 + 헤드 다양성.
+- **dropout**: attention 가중치에도 겁니다. 목적은 과적합 방지이고, "헤드 다양성을 만든다"는 설명은 근거가 약합니다. 최근 대형 LM은 dropout 0이 흔합니다.
 
 **연구 지형**
 
@@ -233,9 +242,11 @@ class SelfAttention(nn.Module):
 
         scores = q @ k.transpose(-2, -1) / math.sqrt(self.dk)   # (B,h,N,N)
         if self.causal:
-            mask = torch.triu(torch.ones(N, N, device=x.device), diagonal=1).bool()
-            scores = scores.masked_fill(mask, float("-inf"))
+            mask = torch.triu(torch.ones(N, N, device=x.device, dtype=torch.bool), diagonal=1)
+            # fp16에서도 유한한 최솟값. -inf를 직접 넣으면 전부 마스크된 행에서 nan이 납니다.
+            scores = scores.masked_fill(mask, torch.finfo(scores.dtype).min)
         attn = F.softmax(scores, dim=-1)                        # 행마다 합 1
+        attn = torch.nan_to_num(attn, nan=0.0)                  # 전부 마스크된 query 행 보호
         out = attn @ v                                          # (B,h,N,dk)
         out = out.transpose(1, 2).reshape(B, N, D)
         return self.out(out), attn
@@ -279,6 +290,16 @@ void attention(const Eigen::MatrixXf& Q, const Eigen::MatrixXf& K,
         A.row(i) = e / e.sum();
     }
     O = A * V;
+}
+
+int main() {
+    Eigen::MatrixXf Q(2, 2), K(2, 2), V(2, 2), O, A;
+    Q << 1, 0,  0, 1;
+    K << 1, 0,  0, 1;
+    V << 1, 2,  3, 4;
+    attention(Q, K, V, O, A);
+    std::cout << "A =\n" << A << "\nO =\n" << O << "\n";
+    // A ≈ [[0.6698, 0.3302], [0.3302, 0.6698]]  (토이 예시와 같은 값)
 }
 ```
 

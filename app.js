@@ -1,6 +1,8 @@
-/* sechan study — 앱 본체
- *  - 9개 분야 트리 · 단원 화면(슬라이드/시각화/문제집/코딩)
- *  - Supabase(board_state, id='study') 양방향 동기화: 진도·오답·메모
+/* sechan study — 앱 본체 (2026-12-05 2차 업그레이드)
+ *  - 17개 분야 트리 · 단원 화면(슬라이드/시각화/문제집/코딩)
+ *  - Supabase(board_state, id='study') 양방향 동기화: push 직전 원격과 병합
+ *  - 홈 3카드(이어서/오늘의 복습/오늘의 추천), Leitner 5박스 복습
+ *  - 제도 수치 facts.json 날짜 기반 치환, 보기 셔플, num/cloze 문항
  *  - PIN 잠금, 옵시디언(.md) 내보내기, AI 선생님 질문 복사
  */
 (function () {
@@ -14,8 +16,9 @@
 
   /* ── 상태 ───────────────────────────────────────────── */
   function defaultData() {
-    return { v: 1, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, savedAt: null };
+    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, deferred: {}, savedAt: null };
   }
+  const LEITNER_DAYS = [1, 3, 7, 16, 35];   // 박스1~5 간격(일)
   const state = {
     data: defaultData(),
     unitId: null,
@@ -27,7 +30,10 @@
     dirty: false,
     railTab: 'memo',
     sidebarOpen: false,
-    unlocked: false
+    unlocked: false,
+    facts: null,
+    plan: null,
+    recIndex: 0
   };
 
   /* ── 유틸 ───────────────────────────────────────────── */
@@ -62,6 +68,42 @@
   function todayStr() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function addDays(dateStr, n) {
+    const d = new Date(dateStr + 'T00:00:00');
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function daysBetween(a, b) {
+    const A = new Date(a + 'T00:00:00').getTime(), B = new Date(b + 'T00:00:00').getTime();
+    return Math.round((B - A) / 86400000);
+  }
+  function fmtNum(v) {
+    if (typeof v !== 'number') return String(v);
+    if (Number.isInteger(v)) return v.toLocaleString('ko-KR');
+    return String(v);
+  }
+
+  /* ── 제도 수치(facts.json) ────────────────────────────── */
+  function factValue(key, dateStr) {
+    const all = (state.facts && state.facts.facts) || {};
+    const f = all[key];
+    if (!f || !f.values) return null;
+    const t = dateStr || todayStr();
+    for (const v of f.values) {
+      if (t >= v.from && (!v.to || t <= v.to)) return Object.assign({ key }, f, v);
+    }
+    return null;
+  }
+  function substFacts(text, forText) {
+    return String(text == null ? '' : text).replace(/\{\{fact:([\w.]+)\}\}/g, (m, k) => {
+      const v = factValue(k);
+      if (v) return fmtNum(v.value);
+      return forText ? '⚠ 값 없음' : '<span class="fact-missing" title="' + esc(k) + '">⚠ 값 없음</span>';
+    });
+  }
+  function factsUsed(keys) {
+    return (keys || []).map((k) => ({ key: k, f: factValue(k) })).filter((x) => x.f);
   }
   async function copyText(text, okMsg) {
     try {
@@ -180,9 +222,9 @@
         i += 2;
         const rows = [];
         while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(parseRow(lines[i])); i++; }
-        html.push('<table><thead><tr>' + head.map((h) => `<th>${inline(h)}</th>`).join('') + '</tr></thead><tbody>' +
+        html.push('<div class="table-wrap"><table><thead><tr>' + head.map((h) => `<th>${inline(h)}</th>`).join('') + '</tr></thead><tbody>' +
           rows.map((r) => '<tr>' + r.map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
-          '</tbody></table>');
+          '</tbody></table></div>');
         continue;
       }
       // 리스트
@@ -289,21 +331,111 @@
     b.title = '동기화: ' + s;
   }
 
+  /* 원격 data를 로컬과 병합한다. 규칙
+   *  - progress: 단원별로 at이 더 최신인 쪽을 기준으로, slides는 합집합, best/attempts는 최대값
+   *  - wrong: (unitId,qid) 키로 합집합, 최신 at 우선
+   *  - memo: at+who+text 키로 합집합, 최신 400개
+   *  - review: qid별 최신 at 우선 / deferred: 합집합
+   *  - answers: 단원 at이 더 최신인 쪽을 기준으로 채움
+   *  - notes: 비어 있지 않은 쪽 우선(충돌 시 로컬)
+   */
+  function mergeData(local, remote) {
+    const out = Object.assign(defaultData(), local || {});
+    remote = remote || {};
+    out.progress = Object.assign({}, (local && local.progress) || {});
+    const rp = remote.progress || {};
+    Object.keys(rp).forEach((uid) => {
+      const l = out.progress[uid], r = rp[uid];
+      if (!l) { out.progress[uid] = r; return; }
+      const lAt = l.at || '', rAt = r.at || '';
+      const base = rAt > lAt ? r : l;
+      const merged = Object.assign({}, base);
+      merged.slides = Array.from(new Set([].concat(l.slides || [], r.slides || []))).sort((a, b) => a - b);
+      merged.best = Math.max(l.best || 0, r.best || 0);
+      merged.total = Math.max(l.total || 0, r.total || 0);
+      merged.attempts = Math.max(l.attempts || 0, r.attempts || 0);
+      merged.done = !!(base.done);
+      merged.at = rAt > lAt ? rAt : lAt;
+      out.progress[uid] = merged;
+    });
+
+    // answers
+    out.answers = Object.assign({}, (local && local.answers) || {});
+    const ra = remote.answers || {};
+    Object.keys(ra).forEach((uid) => {
+      const l = out.answers[uid] || {};
+      const r = ra[uid] || {};
+      const lAt = (out.progress[uid] && out.progress[uid].at) || '';
+      const rAt = (rp[uid] && rp[uid].at) || '';
+      out.answers[uid] = rAt > lAt ? Object.assign({}, l, r) : Object.assign({}, r, l);
+    });
+
+    // wrong
+    const wkey = (w) => w.unitId + '::' + w.qid;
+    const wmap = {};
+    [].concat((local && local.wrong) || [], remote.wrong || []).forEach((w) => {
+      if (!w || !w.qid) return;
+      const k = wkey(w);
+      if (!wmap[k] || (w.at || '') > (wmap[k].at || '')) wmap[k] = w;
+    });
+    out.wrong = Object.keys(wmap).map((k) => wmap[k]).sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).slice(-300);
+
+    // memo
+    const mkey = (m) => (m.at || '') + '|' + (m.who || '') + '|' + (m.text || '');
+    const mmap = {};
+    [].concat((local && local.memo) || [], remote.memo || []).forEach((m) => { if (m) mmap[mkey(m)] = m; });
+    out.memo = Object.keys(mmap).map((k) => mmap[k]).sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).slice(-400);
+
+    // review
+    out.review = Object.assign({}, remote.review || {});
+    Object.keys((local && local.review) || {}).forEach((qid) => {
+      const l = local.review[qid], r = out.review[qid];
+      out.review[qid] = (!r || (l.at || '') >= (r.at || '')) ? l : r;
+    });
+
+    // deferred
+    out.deferred = Object.assign({}, remote.deferred || {}, (local && local.deferred) || {});
+
+    // notes
+    out.notes = Object.assign({}, remote.notes || {});
+    Object.keys((local && local.notes) || {}).forEach((uid) => {
+      if ((local.notes[uid] || '').trim()) out.notes[uid] = local.notes[uid];
+    });
+
+    // read / last
+    out.read = Object.assign({}, remote.read || {}, (local && local.read) || {});
+    Object.keys(out.read).forEach((k) => { if ((remote.read || {})[k] > out.read[k]) out.read[k] = remote.read[k]; });
+    const ll = (local && local.last && local.last.at) || '';
+    const rl = (remote.last && remote.last.at) || '';
+    out.last = rl > ll ? remote.last : (local && local.last) || remote.last || null;
+
+    out.savedAt = (local && local.savedAt) || remote.savedAt || null;
+    return out;
+  }
+
+  async function fetchRemote() {
+    if (!CFG.url || !CFG.rowId) return null;
+    const res = await fetch(`${CFG.url}/rest/v1/${CFG.table}?id=eq.${encodeURIComponent(CFG.rowId)}&select=data,updated_at`, {
+      headers: { apikey: CFG.anonKey, Authorization: `Bearer ${CFG.anonKey}` }
+    });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const rows = await res.json();
+    if (!rows.length) return null;
+    return { data: rows[0].data || {}, updatedAt: rows[0].updated_at };
+  }
+
   async function pull(force) {
     if (!CFG.url || !CFG.rowId) return;
     try {
-      const res = await fetch(`${CFG.url}/rest/v1/${CFG.table}?id=eq.${encodeURIComponent(CFG.rowId)}&select=data,updated_at`, {
-        headers: { apikey: CFG.anonKey, Authorization: `Bearer ${CFG.anonKey}` }
-      });
-      if (!res.ok) throw new Error('http ' + res.status);
-      const rows = await res.json();
-      if (!rows.length) { setSync('saved'); return; }
-      const remote = rows[0].data || {};
-      const remoteAt = new Date(remote.savedAt || rows[0].updated_at).getTime();
+      const remoteRow = await fetchRemote();
+      if (!remoteRow) { setSync('saved'); return; }
+      const remote = remoteRow.data;
+      const remoteAt = new Date(remote.savedAt || remoteRow.updatedAt).getTime();
       const localAt = new Date(state.data.savedAt || 0).getTime();
       if (force || (!state.dirty && remoteAt > localAt)) {
         const editing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-        state.data = Object.assign(defaultData(), remote);
+        state.data = mergeData(state.data, remote);
+        state.data.savedAt = remote.savedAt || remoteRow.updatedAt;
         saveLocal();
         if (!force && !editing) renderAll();
         setSync('saved');
@@ -317,9 +449,15 @@
     if (!CFG.url) { setSync('offline'); return; }
     state.dirty = true;
     setSync('saving');
-    const at = nowISO();
-    const body = { id: CFG.rowId, data: Object.assign({}, state.data, { savedAt: at }), updated_at: at };
     try {
+      // 덮어쓰기 방지: 저장 직전 원격을 읽어 병합한 뒤 올린다.
+      let merged = state.data;
+      try {
+        const remoteRow = await fetchRemote();
+        if (remoteRow) merged = mergeData(state.data, remoteRow.data);
+      } catch (e) { /* 원격을 못 읽으면 로컬 그대로 저장 */ }
+      const at = nowISO();
+      const body = { id: CFG.rowId, data: Object.assign({}, merged, { savedAt: at }), updated_at: at };
       const res = await fetch(`${CFG.url}/rest/v1/${CFG.table}`, {
         method: 'POST',
         headers: {
@@ -331,7 +469,8 @@
         body: JSON.stringify(body)
       });
       if (!res.ok) throw new Error('http ' + res.status);
-      state.data.savedAt = at;
+      merged.savedAt = at;
+      state.data = merged;
       state.dirty = false;
       saveLocal();
       setSync('saved');
@@ -376,6 +515,93 @@
   }
   function wrongFor(unitId) {
     return state.data.wrong.filter((w) => !unitId || w.unitId === unitId).sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+
+  /* ── 단원 해석(통합 별칭 포함) ──────────────────────── */
+  function unitEntry(unitId) {
+    if (!unitId || !window.STUDY) return null;
+    const r = window.STUDY.resolve ? window.STUDY.resolve(unitId) : (window.STUDY.index[unitId] ? { entry: window.STUDY.index[unitId] } : null);
+    return r ? r.entry : null;
+  }
+
+  /* ── 문항 판정·셔플·수치 진단 ───────────────────────── */
+  function normText(v) {
+    return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, '');
+  }
+  function isCorrect(q, a) {
+    if (a == null) return false;
+    if (q.type === 'num') return isFinite(Number(a)) && Math.abs(Number(a) - Number(q.answer)) <= (q.tol || 0);
+    if (q.type === 'cloze') {
+      if (!Array.isArray(a) || a.length !== q.answers.length) return false;
+      return q.answers.every((alts, i) => alts.some((x) => normText(x) === normText(a[i])));
+    }
+    return a === q.answer;
+  }
+  function chosenText(q, a) {
+    if (a == null) return '(없음)';
+    if (q.type === 'num') return fmtNum(Number(a)) + (q.unit || '');
+    if (q.type === 'cloze') return a.map((x) => x || '(빈칸)').join(' / ');
+    return (q.options && q.options[a]) || String(a);
+  }
+  function answerText(q) {
+    if (q.type === 'num') return fmtNum(Number(q.answer)) + (q.unit || '');
+    if (q.type === 'cloze') return q.answers.map((alts) => alts[0]).join(' / ');
+    return (q.options && q.options[q.answer]) || String(q.answer);
+  }
+  function permFor(unitId, q) {
+    const n = (q.options || []).length;
+    const arr = [];
+    for (let i = 0; i < n; i++) arr.push(i);
+    let seed = 0;
+    const key = String(unitId) + '::' + q.id;
+    for (let i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) % 2147483647;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr;
+  }
+  function numHint(q, v) {
+    if (!isFinite(v) || v === 0) return '';
+    const a = Number(q.answer);
+    if (Math.abs(v - a) <= (q.tol || 0)) return '';
+    const r = v / a;
+    if (Math.abs(r - 2) < 0.02) return '두 배가 나왔어요 — 전체 금액과 본인 부담(절반)을 구분했는지 보세요.';
+    if (Math.abs(r - 0.5) < 0.02) return '절반만 나왔어요 — 전체 금액에서 절반을 내는 구조인지 확인하세요.';
+    if (Math.abs(r - 100) < 1) return '100배예요 — %를 그대로 곱했습니다. 100으로 나눠야 합니다.';
+    if (Math.abs(r - 0.01) < 0.0002) return '100분의 1이에요 — %를 이미 소수로 바꾼 값에 또 100을 나눴는지 보세요.';
+    if (Math.abs(r - 10) < 0.1) return '10배 차이예요 — 단위(만 원/원)를 확인하세요.';
+    if (Math.abs(r - 0.1) < 0.01) return '10분의 1이에요 — 단위(만 원/원)나 % 변환을 확인하세요.';
+    if (Math.sign(v) !== Math.sign(a)) return '부호가 반대예요 — 변환 방향(월드→카메라)이나 축을 확인하세요.';
+    if (Math.abs(v - a) / Math.abs(a) < 0.01) return '거의 맞아요 — 반올림·절사 차이입니다.';
+    return '계산 순서를 다시 확인해 보세요. 각 단계의 단위를 적어 두면 빨리 잡힙니다.';
+  }
+
+  /* ── Leitner 5박스 복습 ─────────────────────────────── */
+  function reviewUpsert(unitId, qid, correct) {
+    if (!state.data.review) state.data.review = {};
+    const r = state.data.review[qid] || { unitId, box: 1, due: todayStr(), at: null };
+    r.unitId = unitId;
+    r.box = correct ? Math.min(5, (r.box || 1) + 1) : 1;
+    r.due = addDays(todayStr(), LEITNER_DAYS[r.box - 1]);
+    r.at = nowISO();
+    state.data.review[qid] = r;
+    // 같은 문항이 오답노트에 남아 있으면 최신 시각으로 정리
+    return r;
+  }
+  function dueReviewList() {
+    const t = todayStr();
+    const out = [];
+    Object.keys(state.data.review || {}).forEach((qid) => {
+      const r = state.data.review[qid];
+      if (!r || r.due > t) return;
+      const entry = unitEntry(r.unitId);
+      const meta = entry && window.STUDY_UNITS[entry.unit.id];
+      const q = meta && (meta.quiz || []).find((x) => x.id === qid);
+      if (entry && q) out.push({ q, entry, r, qid });
+    });
+    return out.sort((a, b) => (a.r.due < b.r.due ? -1 : 1));
   }
 
   /* ── 트리 · 레일 ────────────────────────────────────── */
@@ -480,7 +706,7 @@
     const items = wrongFor(state.unitId && window.STUDY_UNITS[state.unitId] ? state.unitId : null);
     pane.innerHTML = `<div class="rail-pane-head"><span>✍️ 오답노트</span><span style="font-weight:400;color:var(--faint);font-size:10px">${items.length}건</span></div>` +
       (items.length ? `<div class="wrong-list">${items.map((w) => {
-        const idx = window.STUDY.index[w.unitId];
+        const idx = unitEntry(w.unitId);
         const title = idx ? idx.unit.title : w.unitId;
         return `<div class="wrong-item">
           <div class="wi-top"><span>${esc(title)}</span><span style="margin-left:auto">${fmtDay(w.at)}</span></div>
@@ -495,7 +721,8 @@
     const pane = document.createElement('div');
     pane.className = 'rail-pane';
     const meta = state.unitId ? window.STUDY_UNITS[state.unitId] : null;
-    const unit = state.unitId ? window.STUDY.index[state.unitId].unit : null;
+    const entryNow = state.unitId ? unitEntry(state.unitId) : null;
+    const unit = entryNow ? entryNow.unit : null;
     if (!meta) {
       pane.innerHTML = `<div class="rail-pane-head"><span>정보</span></div><div class="empty-note">단원을 열면 진도·참고자료가 표시됩니다.</div>`;
       return pane;
@@ -513,37 +740,96 @@
         <div class="rs-sep"></div>
         <div style="font-size:11px;color:var(--faint);line-height:1.6">참고자료</div>
         ${(meta.refs || []).map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="font-size:11.5px;line-height:1.5">· ${esc(r.title)}</a>`).join('')}
+        ${meta.facts && meta.facts.length ? `<div class="rs-sep"></div>
+        <div style="font-size:11px;color:var(--faint);line-height:1.6">제도 수치 · 확인일 ${esc((state.facts && state.facts.checked) || '-')}</div>
+        ${factsUsed(meta.facts).map((x) => `<div class="fact-row"><span>${esc(x.f.label)}</span><b>${fmtNum(x.f.value)}${esc(x.f.unit || '')}</b><em>${esc(x.f.note || '')}</em>${x.f.source && x.f.source.url ? `<a href="${esc(x.f.source.url)}" target="_blank" rel="noopener">출처</a>` : ''}</div>`).join('')}
+        ${meta.validUntil ? `<div class="fact-note ${meta.validUntil < todayStr() ? 'bad' : ''}">${meta.validUntil < todayStr() ? '⚠ 유효기간이 지났습니다. 새 고시를 확인하세요.' : `이 값들은 ${esc(meta.validUntil)}까지 유효합니다.`}</div>` : ''}` : ''}
       </div>
       <div class="rail-foot">진도·오답·메모는 Supabase에 저장되어 폰·노트북이 함께 동기화됩니다.</div>`;
     return pane;
   }
 
   /* ── 홈 ─────────────────────────────────────────────── */
+  function planCandidates() {
+    const items = (state.plan && state.plan.items) || [];
+    const t = todayStr();
+    const inRange = items.filter((it) => t >= it.from && t <= it.to);
+    const future = items.filter((it) => it.from > t);
+    const past = items.filter((it) => it.to < t).slice(-1);
+    return inRange.concat(future, past).map((it) => it.unitId).filter((id) => id && unitEntry(id));
+  }
+  function recommendEntry() {
+    let cand = planCandidates();
+    // 계획에 없으면 아직 안 끝난 열린 단원 순서대로
+    if (!cand.length) {
+      cand = [];
+      window.STUDY.subjects.forEach((s) => s.groups.forEach((g) => g.units.forEach((u) => {
+        if (u.ready && !prog(u.id).done) cand.push(u.id);
+      })));
+    }
+    const deferred = state.data.deferred || {};
+    const t = todayStr();
+    const fresh = cand.filter((id) => {
+      const d = deferred[id];
+      return !d || daysBetween(d, t) > 7;
+    });
+    const list = fresh.length ? fresh : cand;
+    if (!list.length) return null;
+    const idx = (state.recIndex || 0) % list.length;
+    const entry = unitEntry(list[idx]);
+    const item = ((state.plan && state.plan.items) || []).find((it) => it.unitId === list[idx]) || null;
+    return { entry, item };
+  }
+
   function renderHome() {
     const st = overallStat();
     const last = state.data.last;
-    const lastUnit = last && window.STUDY.index[last.unitId] ? window.STUDY.index[last.unitId] : null;
+    const lastEntry = last ? unitEntry(last.unitId) : null;
     const hour = new Date().getHours();
     const greet = hour < 5 ? '새벽 공부' : hour < 12 ? '아침 공부' : hour < 18 ? '오후 공부' : '저녁 공부';
     const recentWrong = wrongFor().slice(0, 3);
+    const due = dueReviewList();
+    const rec = recommendEntry();
+    const recDeferred = rec ? (state.data.deferred || {})[rec.entry.unit.id] : null;
 
     return `
       <section class="hero">
         <div class="hero-eyebrow">${greet} · ${todayStr()}</div>
-        <h1>9개 분야, ${st.total}단원.<br>논문이 읽히는 데까지.</h1>
-        <p>AI 원론·비전3D·로봇·임베디드부터 법과 세금까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 클피에게 물어보세요.</p>
-        <div class="hero-actions">
-          ${lastUnit ? `<a class="btn btn-primary" href="#/u/${lastUnit.unit.id}/${last.tab || 'slides'}">이어서 공부 · ${esc(lastUnit.unit.title)}</a>` : ''}
-          <a class="btn" href="#/u/ai-attention/slides">첫 단원 시작</a>
-          <a class="btn" href="#/s/ai">AI 로드맵 보기</a>
-        </div>
-        <div class="hero-stats">
-          <div><b>${st.ready}</b>열린 단원</div>
-          <div><b>${st.done}</b>완료</div>
-          <div><b>${wrongFor().length}</b>오답</div>
-          <div><b>${(state.data.memo || []).length}</b>클피와 주고받은 메모</div>
-        </div>
+        <h1>17개 분야, ${st.total}단원.<br>전공을 처음부터 다시, 논문이 읽히는 데까지.</h1>
+        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 클피에게 물어보세요.</p>
       </section>
+
+      <div class="home-cards">
+        <a class="hcard hcard-continue" href="${lastEntry ? `#/u/${lastEntry.unit.id}/${(last && last.tab) || 'slides'}` : '#/u/cv-3d-transform/slides'}">
+          <span class="hc-label">이어서 학습</span>
+          <span class="hc-title">${lastEntry ? esc(lastEntry.unit.title) : '3D 좌표변환과 카메라 투영'}</span>
+          <span class="hc-sub">${lastEntry ? `${esc(lastEntry.subject.icon)} ${esc(lastEntry.subject.name)} · ${esc(lastEntry.group.name)}` : '첫 단원부터 시작'}</span>
+          <span class="hc-go">열기 →</span>
+        </a>
+        <a class="hcard hcard-review ${due.length ? 'has-due' : ''}" href="#/review">
+          <span class="hc-label">오늘의 복습</span>
+          <span class="hc-title">${due.length ? `${due.length}문항` : '없음'}</span>
+          <span class="hc-sub">${due.length ? `Leitner 1·3·7·16·35일 · 가장 오래된 것부터` : '틀린 문제가 생기면 자동으로 여기 쌓입니다'}</span>
+          <span class="hc-go">${due.length ? '복습 시작 →' : '규칙 보기 →'}</span>
+        </a>
+        <div class="hcard hcard-rec">
+          <span class="hc-label">오늘의 추천 1개</span>
+          <span class="hc-title">${rec ? esc(rec.entry.unit.title) : '추천할 단원이 없습니다'}</span>
+          <span class="hc-sub">${rec ? `${esc(rec.entry.subject.icon)} ${esc(rec.entry.subject.name)} · ${esc(rec.entry.unit.level)}${rec.item ? ' · ' + esc(rec.item.label) : ''}${recDeferred ? ' · 나중에로 미룸' : ''}` : ''}</span>
+          <div class="hc-actions">
+            ${rec ? `<a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">바로 시작</a>` : ''}
+            <button type="button" class="btn btn-sm" data-rec="next">다른 거 보기</button>
+            ${rec ? `<button type="button" class="btn btn-sm" data-rec="later">나중에</button>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-stats">
+        <div><b>${st.ready}</b>열린 단원</div>
+        <div><b>${st.done}</b>완료</div>
+        <div><b>${wrongFor().length}</b>오답</div>
+        <div><b>${Object.keys(state.data.review || {}).length}</b>복습 카드</div>
+      </div>
 
       <div class="sec-title"><h2>분야별 로드맵</h2><span>전체 ${st.total}단원 · 열린 단원 ${st.ready}개</span></div>
       <div class="subjects">
@@ -558,10 +844,44 @@
         }).join('')}
       </div>
 
-      ${recentWrong.length ? `<div class="sec-title"><h2>최근 오답</h2><span>틀린 문제는 자동으로 쌓입니다</span></div>
+      ${recentWrong.length ? `<div class="sec-title"><h2>최근 오답</h2><span>틀린 문제는 자동으로 복습 카드가 됩니다</span></div>
       <div class="card pad">
-        ${recentWrong.map((w) => `<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink-2)"><b style="color:var(--muted);font-weight:600">${esc(window.STUDY.index[w.unitId] ? window.STUDY.index[w.unitId].unit.title : '')}</b> — ${esc(w.q)}</div>`).join('')}
+        ${recentWrong.map((w) => `<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink-2)"><b style="color:var(--muted);font-weight:600">${esc(unitEntry(w.unitId) ? unitEntry(w.unitId).unit.title : '')}</b> — ${esc(w.q)}</div>`).join('')}
       </div>` : ''}`;
+  }
+
+  /* ── 복습 페이지 (Leitner) ──────────────────────────── */
+  function renderReviewPage() {
+    const due = dueReviewList();
+    const all = Object.keys(state.data.review || {}).length;
+    $('#main').innerHTML = `
+      <section class="review-hero">
+        <div class="hero-eyebrow">오늘의 복습 · ${todayStr()}</div>
+        <h1>${due.length ? `오늘 볼 문항 ${due.length}개` : '오늘 볼 복습이 없습니다'}</h1>
+        <p>틀린 문항은 <b>박스1(1일)</b>에서 시작해 맞히면 <b>3·7·16·35일</b>로 간격이 늘어납니다. 틀리면 다시 박스1로 돌아갑니다. 카드 ${all}장이 대기 중입니다.</p>
+        <div class="review-legend">${LEITNER_DAYS.map((d, i) => `<span class="rl-box">박스${i + 1}<b>${d}일</b></span>`).join('')}</div>
+      </section>
+      <div id="review-list"></div>`;
+    const list = $('#review-list');
+    if (!due.length) {
+      list.innerHTML = `<div class="card pad">복습할 문항이 없습니다. 문제를 틀리면 자동으로 카드가 생깁니다.<br><a href="#/">홈으로</a></div>`;
+      state.unitId = null;
+      renderTree(); renderOverall(); renderRail();
+      return;
+    }
+    due.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'q-card review-card';
+      list.appendChild(card);
+      const meta = window.STUDY_UNITS[item.entry.unit.id] || {};
+      const qi = (meta.quiz || []).findIndex((x) => x.id === item.qid);
+      renderQuestion(card, item.entry.unit.id, item.q, {
+        mode: 'review',
+        label: `${item.entry.subject.icon} ${item.entry.unit.title} · Q${qi + 1} · 박스${item.r.box}`
+      });
+    });
+    state.unitId = null;
+    renderTree(); renderOverall(); renderRail();
   }
 
   /* ── 과목 페이지 ─────────────────────────────────────── */
@@ -622,7 +942,7 @@
   }
 
   async function renderUnit(unitId, tab) {
-    const entry = window.STUDY.index[unitId];
+    const entry = unitEntry(unitId);
     if (!entry) return renderHome();
     const unit = entry.unit;
     state.unitId = unitId;
@@ -667,6 +987,7 @@
           <span class="tag lv-${esc(unit.level)}">${esc(unit.level)}</span>
           <span class="tag soon">${esc(entry.group.name)}</span>
           ${unit.mins ? `<span class="tag">약 ${unit.mins}분</span>` : ''}
+          ${meta.validUntil ? `<span class="tag ${meta.validUntil < todayStr() ? 'tag-warn' : ''}" title="제도 수치 유효기간">수치 유효 ~${esc(meta.validUntil)}</span>` : ''}
           ${p.done ? '<span class="tag ready">완료</span>' : ''}
         </div>
         <h1>${esc(unit.title)}</h1>
@@ -746,7 +1067,7 @@
             ${md.slides.map((_, i) => `<button type="button" class="${i === idx ? 'on' : (read.includes(i) ? 'read' : '')}" data-slide="${i}" aria-label="${i + 1}번 슬라이드"></button>`).join('')}
           </div>
         </div>
-        <div class="slide-body prose enter">${s.html}</div>
+        <div class="slide-body prose enter">${substFacts(s.html)}</div>
         <div class="slide-foot">
           <button type="button" class="btn btn-sm" id="slide-prev" ${idx === 0 ? 'disabled' : ''}>← 이전</button>
           <span class="sf-mid">${idx + 1} / ${md.slides.length}</span>
@@ -768,6 +1089,24 @@
       const pre = b.closest('.code-wrap').querySelector('code');
       copyText(pre.textContent, '코드를 복사했어요');
     }));
+
+    // 모바일 스와이프 (표·코드는 가로 스크롤이므로 제외)
+    const card = $('.slide-card', body);
+    let tx = 0, ty = 0, tracking = false;
+    card.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      if (e.target.closest('.table-wrap, .code-wrap, pre, input, textarea')) { tracking = false; return; }
+      tx = e.touches[0].clientX; ty = e.touches[0].clientY; tracking = true;
+    }, { passive: true });
+    card.addEventListener('touchend', (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - tx, dy = t.clientY - ty;
+      if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      if (dx < 0) { const n = $('#slide-next'); if (n) n.click(); }
+      else { const p = $('#slide-prev'); if (p && !p.disabled) p.click(); }
+    }, { passive: true });
   }
 
   function renderViz(body, meta, unit) {
@@ -792,75 +1131,182 @@
     });
   }
 
+  function addWrong(unitId, q, value) {
+    state.data.wrong = state.data.wrong.filter((w) => !(w.unitId === unitId && w.qid === q.id));
+    state.data.wrong.push({
+      id: uid(), unitId, qid: q.id, q: q.q,
+      chosenText: chosenText(q, value), answerText: answerText(q),
+      at: nowISO()
+    });
+    state.data.wrong = state.data.wrong.slice(-300);
+  }
+  function removeWrong(unitId, qid) {
+    state.data.wrong = state.data.wrong.filter((w) => !(w.unitId === unitId && w.qid === qid));
+  }
+
+  function clozeHtml(text, value, q) {
+    const parts = esc(text).split(/\[(\d+)\]/g);
+    let out = '';
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 0) { out += parts[i]; continue; }
+      const bi = Math.floor(i / 2);
+      const v = Array.isArray(value) ? (value[bi] || '') : '';
+      let cls = '';
+      if (Array.isArray(value) && q && q.answers && q.answers[bi]) {
+        cls = q.answers[bi].some((x) => normText(x) === normText(v)) ? 'cloze-ok' : 'cloze-bad';
+      }
+      out += `<input type="text" class="cloze-input ${cls}" data-bi="${bi}" value="${esc(v)}" ${value ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="빈칸 ${parts[i]}">`;
+    }
+    return out;
+  }
+
+  /* 한 문항 카드 렌더. opts.mode: 'quiz' | 'review'
+   * opts.result: {value, ok} — 이미 푼 복습 카드를 결과 상태로 그릴 때 */
+  function renderQuestion(card, unitId, q, opts) {
+    opts = opts || {};
+    const quizAnswers = state.data.answers[unitId] || {};
+    const quizAnswered = opts.mode === 'quiz' && quizAnswers[q.id] != null;
+    const shown = opts.result || (quizAnswered ? { value: quizAnswers[q.id], ok: isCorrect(q, quizAnswers[q.id]) } : null);
+    const level = q.level || '기초';
+    const label = opts.label || ('Q' + ((opts.qIndex || 0) + 1));
+
+    let top = `<div class="q-top"><span class="q-no">${esc(label)}</span><span class="tag lv-${esc(level)}">${esc(level)}</span>`;
+    if (shown) top += shown.ok ? '<span class="q-res ok">정답</span>' : '<span class="q-res bad">오답</span>';
+    top += '</div>';
+
+    let bodyHtml = '';
+    if (q.type === 'num') {
+      bodyHtml = `<div class="q-text">${esc(q.q)}</div>
+        <div class="q-num">
+          <input type="number" step="any" inputmode="decimal" class="num-input" value="${shown ? esc(String(shown.value)) : ''}" ${shown ? 'disabled' : ''} aria-label="답 입력">
+          <span class="num-unit">${esc(q.unit || '')}</span>
+          <button type="button" class="btn btn-sm btn-primary num-check" ${shown ? 'disabled' : ''}>확인</button>
+        </div>`;
+    } else if (q.type === 'cloze') {
+      bodyHtml = `<div class="q-text q-cloze">${clozeHtml(q.q, shown ? shown.value : null, q)}</div>
+        <div class="q-num"><button type="button" class="btn btn-sm btn-primary cloze-check" ${shown ? 'disabled' : ''}>확인</button></div>`;
+    } else {
+      const order = permFor(unitId, q);
+      bodyHtml = `<div class="q-text">${esc(q.q)}</div>
+        <div class="q-opts">${order.map((oi) => {
+          let cls = '';
+          if (shown) cls = (oi === q.answer) ? 'correct' : (oi === shown.value ? 'wrong' : '');
+          return `<button type="button" class="q-opt ${cls}" data-o="${oi}" ${shown ? 'disabled' : ''}>
+            <span class="oi">${'①②③④⑤'[order.indexOf(oi)] || ''}</span><span>${esc(q.options[oi])}</span></button>`;
+        }).join('')}</div>`;
+    }
+
+    let explain = '';
+    if (shown) {
+      if (shown.ok) {
+        const box = state.data.review[q.id];
+        explain = `<div class="q-explain ok"><b>정답</b> — ${esc(q.explain)}${box ? `<div class="review-next">다음 복습 ${esc(box.due)} · 박스 ${box.box}</div>` : ''}</div>`;
+      } else {
+        const hint = q.type === 'num' ? numHint(q, Number(shown.value)) : '';
+        explain = `<div class="q-explain bad"><b>내 답</b> ${esc(chosenText(q, shown.value))} · <b>정답</b> ${esc(answerText(q))}
+          ${hint ? `<div class="num-hint">${esc(hint)}</div>` : ''}
+          <div class="review-next">해설 — ${esc(q.explain)}</div></div>`;
+      }
+    }
+    card.innerHTML = top + bodyHtml + explain;
+
+    if (shown) return;
+
+    const finish = (value) => {
+      const ok = isCorrect(q, value);
+      if (opts.mode === 'review') {
+        reviewUpsert(unitId, q.id, ok);
+        if (ok) removeWrong(unitId, q.id); else addWrong(unitId, q, value);
+        commit();
+        renderQuestion(card, unitId, q, Object.assign({}, opts, { result: { value, ok } }));
+        renderRail();
+        return;
+      }
+      // quiz mode
+      state.data.answers[unitId] = state.data.answers[unitId] || {};
+      state.data.answers[unitId][q.id] = value;
+      const pp = progW(unitId);
+      const quiz = (window.STUDY_UNITS[unitId] || {}).quiz || [];
+      pp.attempts = (pp.attempts || 0) + 1;
+      pp.total = quiz.length;
+      const correctCount = quiz.reduce((n, qq) => n + (isCorrect(qq, state.data.answers[unitId][qq.id]) ? 1 : 0), 0);
+      if (correctCount > (pp.best || 0)) pp.best = correctCount;
+      pp.at = nowISO();
+      if (quiz.length && correctCount / quiz.length >= 0.8) pp.done = true;
+      if (ok) {
+        removeWrong(unitId, q.id);
+        if (state.data.review[q.id]) reviewUpsert(unitId, q.id, true);
+      } else {
+        addWrong(unitId, q, value);
+        reviewUpsert(unitId, q.id, false);
+      }
+      commit();
+      if (opts.onDone) opts.onDone(ok);
+    };
+
+    if (q.type === 'num') {
+      const input = $('.num-input', card);
+      const check = $('.num-check', card);
+      const run = () => {
+        const raw = input.value.trim();
+        if (!raw) { toast('답을 입력해 주세요'); input.focus(); return; }
+        finish(Number(raw.replace(/,/g, '')));
+      };
+      check.addEventListener('click', run);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+      input.focus();
+    } else if (q.type === 'cloze') {
+      const inputs = $$('.cloze-input', card);
+      $('.cloze-check', card).addEventListener('click', () => {
+        const vals = inputs.map((el) => el.value.trim());
+        if (vals.some((v) => !v)) { toast('빈칸을 모두 채워 주세요'); return; }
+        finish(vals);
+      });
+      inputs.forEach((el, i) => el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); if (i < inputs.length - 1) inputs[i + 1].focus(); else $('.cloze-check', card).click(); }
+      }));
+    } else {
+      $$('.q-opt', card).forEach((btn) => btn.addEventListener('click', () => finish(Number(btn.dataset.o))));
+    }
+  }
+
   function renderQuiz(body, unitId, unit, meta) {
     const quiz = (meta && meta.quiz) || [];
     const answers = state.data.answers[unitId] || {};
-    const p = prog(unitId);
-    const correct = quiz.reduce((n, q) => n + (answers[q.id] === q.answer ? 1 : 0), 0);
+    const correct = quiz.reduce((n, q) => n + (isCorrect(q, answers[q.id]) ? 1 : 0), 0);
     const answered = quiz.filter((q) => answers[q.id] != null).length;
 
     body.innerHTML = `
       <div class="quiz-head">
-        <h3>문제집 <span style="color:var(--faint);font-weight:500;font-size:12px">${quiz.length}문항 · 즉시 채점</span></h3>
+        <h3>문제집 <span style="color:var(--faint);font-weight:500;font-size:12px">${quiz.length}문항 · 즉시 채점 · 보기 순서 섞임</span></h3>
         <span class="quiz-score">정답 <b>${correct}</b> / ${quiz.length} · 푼 문항 ${answered}</span>
       </div>
       <div id="quiz-list"></div>
       <div class="quiz-done">
         <b>${correct} / ${quiz.length}</b><br>
-        ${correct === quiz.length ? '전부 맞았습니다. 이 단원은 졸업입니다 🎓' : correct / quiz.length >= 0.8 ? '80%를 넘었습니다. 완료로 표시해도 좋습니다.' : '틀린 문제는 오른쪽 오답노트에 쌓입니다. 클피에게 물어보세요.'}
+        ${correct === quiz.length ? '전부 맞았습니다. 이 단원은 졸업입니다 🎓' : correct / quiz.length >= 0.8 ? '80%를 넘었습니다. 완료로 표시해도 좋습니다.' : '틀린 문제는 오른쪽 오답노트에 쌓이고, 복습 카드(박스1)로 들어갑니다.'}
         <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
           <button type="button" class="btn btn-sm" id="quiz-reset">처음부터 다시 풀기</button>
+          <button type="button" class="btn btn-sm" id="quiz-review">오늘의 복습 보기</button>
           <button type="button" class="btn btn-sm btn-primary" id="quiz-ask">틀린 문제로 AI 질문 복사</button>
         </div>
       </div>`;
 
     const list = $('#quiz-list', body);
     quiz.forEach((q, qi) => {
-      const chosen = answers[q.id];
       const card = document.createElement('div');
       card.className = 'q-card';
-      card.innerHTML = `
-        <div class="q-top"><span class="q-no">Q${qi + 1}</span><span class="tag lv-${esc(q.level || '기초')}">${esc(q.level || '기초')}</span>${chosen != null ? (chosen === q.answer ? '<span style="color:var(--ok);font-weight:700">정답</span>' : '<span style="color:var(--bad);font-weight:700">오답</span>') : ''}</div>
-        <div class="q-text">${esc(q.q)}</div>
-        <div class="q-opts">${q.options.map((o, oi) => {
-          const cls = chosen == null ? '' : (oi === q.answer ? 'correct' : (oi === chosen ? 'wrong' : ''));
-          return `<button type="button" class="q-opt ${cls}" data-q="${qi}" data-o="${oi}" ${chosen != null ? 'disabled' : ''}>
-            <span class="oi">${'①②③④⑤'[oi] || oi + 1}</span><span>${esc(o)}</span></button>`;
-        }).join('')}</div>
-        ${chosen != null ? `<div class="q-explain"><b>해설</b> — ${esc(q.explain)}</div>` : ''}`;
       list.appendChild(card);
+      renderQuestion(card, unitId, q, {
+        mode: 'quiz', qIndex: qi,
+        onDone: () => {
+          renderQuiz(body, unitId, unit, meta);
+          renderRail();
+          const lp = $('#uh-progress');
+          if (lp) lp.textContent = `개념 ${prog(unitId).slides.length}/${(state.unitMd[unitId] || { slides: [] }).slides.length} 문제 ${prog(unitId).best}/${quiz.length}`;
+        }
+      });
     });
-
-    $$('.q-opt', list).forEach((btn) => btn.addEventListener('click', () => {
-      const qi = +btn.dataset.q, oi = +btn.dataset.o;
-      const q = quiz[qi];
-      if (state.data.answers[unitId] && state.data.answers[unitId][q.id] != null) return;
-      state.data.answers[unitId] = state.data.answers[unitId] || {};
-      state.data.answers[unitId][q.id] = oi;
-
-      const pp = progW(unitId);
-      pp.attempts = (pp.attempts || 0) + 1;
-      pp.total = quiz.length;
-      const correctCount = quiz.reduce((n, qq) => n + (state.data.answers[unitId][qq.id] === qq.answer ? 1 : 0), 0);
-      if (correctCount > (pp.best || 0)) pp.best = correctCount;
-      pp.at = nowISO();
-      if (correctCount / quiz.length >= 0.8) pp.done = true;
-
-      if (oi !== q.answer) {
-        state.data.wrong = state.data.wrong.filter((w) => !(w.unitId === unitId && w.qid === q.id));
-        state.data.wrong.push({
-          id: uid(), unitId, qid: q.id, q: q.q,
-          chosenText: q.options[oi], answerText: q.options[q.answer],
-          at: nowISO()
-        });
-        state.data.wrong = state.data.wrong.slice(-300);
-      }
-      commit();
-      renderQuiz(body, unitId, unit, meta);
-      renderRail();
-      const lp = $('#uh-progress');
-      if (lp) lp.textContent = `개념 ${prog(unitId).slides.length}/${state.unitMd[unitId].slides.length} · 문제 ${prog(unitId).best}/${quiz.length}`;
-    }));
 
     $('#quiz-reset', body).addEventListener('click', () => {
       state.data.answers[unitId] = {};
@@ -868,7 +1314,8 @@
       renderQuiz(body, unitId, unit, meta);
       toast('처음부터 다시 풀 수 있습니다');
     });
-    $('#quiz-ask', body).addEventListener('click', () => copyText(aiPrompt(unit, window.STUDY.index[unitId], state.unitMd[unitId], true), '틀린 문제가 담긴 질문을 복사했어요'));
+    $('#quiz-review', body).addEventListener('click', () => { location.hash = '#/review'; });
+    $('#quiz-ask', body).addEventListener('click', () => copyText(aiPrompt(unit, unitEntry(unitId), state.unitMd[unitId], true), '틀린 문제가 담긴 질문을 복사했어요'));
   }
 
   function renderCode(body, md, unitId, unit) {
@@ -949,7 +1396,7 @@
       `1) 슬라이드 8~12장 (정의 → 직관 → 수식 → 실무 함정 → 논문 연결)`,
       `2) 인터랙티브 시각화 1~2개 (슬라이더로 조작 가능한 것)`,
       `3) 문제 8~10개 (객관식, 즉시 채점 + 해설, 계산 문제 포함)`,
-      `4) C++/Python/Rust 중 해당 언어 코드 예제`,
+      `4) Python 코드 예제 중심 (로보틱스·임베디드 맥락에서만 C++)`,
       `5) 참고 논문·교재 링크`,
       `형식은 기존 content/units/*.md 와 data/units.js 구조를 따르고, 저장소는 zlaakfh/sechan-study 입니다.`
     ].join('\n');
@@ -1024,7 +1471,7 @@
       ''
     ].join('\n');
 
-    const text = fm + body;
+    const text = substFacts(fm + body, true);
     const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1049,6 +1496,13 @@
       window.scrollTo({ top: 0 });
       return;
     }
+    if (parts[0] === 'review') {
+      state.unitId = null;
+      renderReviewPage();
+      $('#crumb').innerHTML = '<a href="#/">홈</a><span>›</span><b>오늘의 복습</b>';
+      window.scrollTo({ top: 0 });
+      return;
+    }
     if (parts[0] === 's' && parts[1]) {
       const s = window.STUDY.subjects.find((x) => x.id === parts[1]);
       state.unitId = null;
@@ -1059,8 +1513,15 @@
       return;
     }
     if (parts[0] === 'u' && parts[1]) {
-      const unitId = parts[1];
+      let unitId = parts[1];
       const tab = parts[2] || 'slides';
+      const resolved = window.STUDY.resolve ? window.STUDY.resolve(unitId) : null;
+      if (!resolved) { toast('없는 단원입니다'); location.hash = '#/'; return; }
+      if (resolved.merged) {
+        toast(`'${unitId}' 단원은 '${resolved.entry.unit.title}'(으)로 통합되었습니다`);
+        location.replace(`#/u/${resolved.entry.unit.id}/${tab}`);
+        return;
+      }
       if (state.unitId !== unitId) { state.slide = 0; state.unitId = unitId; }
       const entry = window.STUDY.index[unitId];
       await renderUnit(unitId, tab);
@@ -1189,6 +1650,23 @@
       }
       const railBtn = e.target.closest('[data-rail]');
       if (railBtn) { setRailTab(railBtn.dataset.rail); return; }
+      const recBtn = e.target.closest('[data-rec]');
+      if (recBtn) {
+        const kind = recBtn.dataset.rec;
+        if (kind === 'later') {
+          const r = recommendEntry();
+          if (r) { state.data.deferred[r.entry.unit.id] = todayStr(); commit(); toast('나중에로 미뤘습니다 — 7일간 추천에서 빠집니다'); }
+        }
+        state.recIndex = (state.recIndex || 0) + 1;
+        if (!location.hash || location.hash === '#/' || location.hash === '#') {
+          $('#main').innerHTML = renderHome();
+          $('#crumb').innerHTML = '<b>홈</b>';
+          renderTree(); renderOverall(); renderRail();
+        } else {
+          location.hash = '#/';
+        }
+        return;
+      }
     });
 
     // 메모 전송 (위임)
@@ -1236,11 +1714,22 @@
     setInterval(() => { if (!document.hidden) pull(false); }, 15000);
   }
 
+  async function loadJSON(url) {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) throw new Error('http ' + res.status);
+      return await res.json();
+    } catch (e) { return null; }
+  }
+
   async function boot() {
     loadLocal();
     initTheme();
     initLock();
     initGlobalHandlers();
+    const [facts, plan] = await Promise.all([loadJSON('data/facts.json'), loadJSON('data/plan.json')]);
+    state.facts = facts; state.plan = plan;
+    window.STUDY_FACTS = facts;
     renderTree(); renderOverall(); renderRail();
     if (state.unlocked) await route();
     await pull(false);
