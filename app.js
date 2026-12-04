@@ -682,10 +682,10 @@
 
       <div class="tabs" role="tablist">
         ${[
-          ['slides', '📖 개념 슬라이드'],
+          ['slides', '📖 개념'],
           ['viz', '🎛️ 시각화'],
-          ['quiz', '✍️ 문제집'],
-          ['code', '⌨️ 코딩 실습']
+          ['quiz', '✍️ 문제'],
+          ['code', '⌨️ 코딩']
         ].map(([k, label]) => `<button type="button" class="tab ${state.tab === k ? 'on' : ''}" data-tab="${k}">${label}${k === 'quiz' && p.total ? ` <span style="color:var(--faint);font-weight:600">${p.best}/${p.total}</span>` : ''}</button>`).join('')}
       </div>
       <div id="tab-body"></div>`;
