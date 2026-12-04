@@ -820,6 +820,7 @@
     const due = dueReviewList();
     const rec = recommendEntry();
     const recDeferred = rec ? (state.data.deferred || {})[rec.entry.unit.id] : null;
+    const recReady = !!(rec && rec.entry.unit.ready);
 
     return `
       <section class="hero">
@@ -844,9 +845,9 @@
         <div class="hcard hcard-rec">
           <span class="hc-label">오늘의 추천 1개</span>
           <span class="hc-title">${rec ? esc(rec.entry.unit.title) : '추천할 단원이 없습니다'}</span>
-          <span class="hc-sub">${rec ? `${esc(rec.entry.subject.icon)} ${esc(rec.entry.subject.name)} · ${esc(rec.entry.unit.level)}${rec.item ? ' · ' + esc(rec.item.label) : ''}${recDeferred ? ' · 나중에로 미룸' : ''}` : ''}</span>
+          <span class="hc-sub">${rec ? `${esc(rec.entry.subject.icon)} ${esc(rec.entry.subject.name)} · ${esc(rec.entry.unit.level)}${recReady ? '' : ' · 예정'}${rec.item ? ' · ' + esc(rec.item.label) : ''}${recDeferred ? ' · 나중에로 미룸' : ''}` : ''}</span>
           <div class="hc-actions">
-            ${rec ? `<a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">바로 시작</a>` : ''}
+            ${rec ? `<a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">${recReady ? '바로 시작' : '개설 요청'}</a>` : ''}
             <button type="button" class="btn btn-sm" data-rec="next">다른 거 보기</button>
             ${rec ? `<button type="button" class="btn btn-sm" data-rec="later">나중에</button>` : ''}
           </div>
