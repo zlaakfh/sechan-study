@@ -925,9 +925,9 @@
         const r = Math.hypot(LIM, LIM);
         const disp = (Math.hypot(corner[0], corner[1]) - r) * F;
         readout.textContent =
-          `k1 = ${st.k1.toFixed(2)} · k2 = ${st.k2.toFixed(2)}\\n` +
-          `모양: ${kind}\\n` +
-          `코너 반경 변화: ${disp >= 0 ? '+' : ''}${disp.toFixed(1)} px  (f=${F}, 정규화 반경 ${r.toFixed(2)})\\n` +
+          `k1 = ${st.k1.toFixed(2)} · k2 = ${st.k2.toFixed(2)}\n` +
+          `모양: ${kind}\n` +
+          `코너 반경 변화: ${disp >= 0 ? '+' : ''}${disp.toFixed(1)} px  (f=${F}, 정규화 반경 ${r.toFixed(2)})\n` +
           `모델: r² = x²+y²,  x_d = x(1 + k1 r² + k2 r⁴)`;
         note.textContent = '점선이 왜곡 없는 이상 격자, 실선이 실제 렌즈에서 관측되는 격자입니다. k2를 키우면 바깥쪽에서 k1과 반대 방향으로 작용해 모양이 뒤집히는 것을 볼 수 있습니다.';
       }

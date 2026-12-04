@@ -16,7 +16,7 @@
 
   /* ── 상태 ───────────────────────────────────────────── */
   function defaultData() {
-    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, deferred: {}, savedAt: null };
+    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, savedAt: null };
   }
   const LEITNER_DAYS = [1, 3, 7, 16, 35];   // 박스1~5 간격(일)
   const state = {
@@ -315,7 +315,7 @@
   function loadLocal() {
     try {
       const raw = localStorage.getItem(SKEY);
-      if (raw) state.data = Object.assign(defaultData(), JSON.parse(raw));
+      if (raw) state.data = migrateData(Object.assign(defaultData(), JSON.parse(raw)));
     } catch (e) { /* ignore */ }
   }
   const saveLocal = debounce(() => {
@@ -378,7 +378,16 @@
       const k = wkey(w);
       if (!wmap[k] || (w.at || '') > (wmap[k].at || '')) wmap[k] = w;
     });
-    out.wrong = Object.keys(wmap).map((k) => wmap[k]).sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).slice(-300);
+    out.cleared = Object.assign({}, remote.cleared || {}, (local && local.cleared) || {});
+    Object.keys(out.cleared).forEach((k) => {
+      if ((remote.cleared || {})[k] > out.cleared[k]) out.cleared[k] = remote.cleared[k];
+    });
+    out.wrong = Object.keys(wmap).map((k) => wmap[k])
+      .filter((w) => {
+        const c = out.cleared[clearedKey(w.unitId, w.qid)];
+        return !(c && (w.at || '') <= c);
+      })
+      .sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).slice(-300);
 
     // memo
     const mkey = (m) => (m.at || '') + '|' + (m.who || '') + '|' + (m.text || '');
@@ -386,11 +395,11 @@
     [].concat((local && local.memo) || [], remote.memo || []).forEach((m) => { if (m) mmap[mkey(m)] = m; });
     out.memo = Object.keys(mmap).map((k) => mmap[k]).sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).slice(-400);
 
-    // review
+    // review (키: unitId::qid)
     out.review = Object.assign({}, remote.review || {});
-    Object.keys((local && local.review) || {}).forEach((qid) => {
-      const l = local.review[qid], r = out.review[qid];
-      out.review[qid] = (!r || (l.at || '') >= (r.at || '')) ? l : r;
+    Object.keys((local && local.review) || {}).forEach((key) => {
+      const l = local.review[key], r = out.review[key];
+      out.review[key] = (!r || (l.at || '') >= (r.at || '')) ? l : r;
     });
 
     // deferred
@@ -434,7 +443,7 @@
       const localAt = new Date(state.data.savedAt || 0).getTime();
       if (force || (!state.dirty && remoteAt > localAt)) {
         const editing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-        state.data = mergeData(state.data, remote);
+        state.data = migrateData(mergeData(state.data, remote));
         state.data.savedAt = remote.savedAt || remoteRow.updatedAt;
         saveLocal();
         if (!force && !editing) renderAll();
@@ -579,27 +588,46 @@
   }
 
   /* ── Leitner 5박스 복습 ─────────────────────────────── */
+  function reviewKey(unitId, qid) { return unitId + '::' + qid; }
+  function clearedKey(unitId, qid) { return unitId + '::' + qid; }
+  function migrateData(d) {
+    if (!d.review) d.review = {};
+    if (!d.cleared) d.cleared = {};
+    Object.keys(d.review).forEach((k) => {
+      const r = d.review[k];
+      if (!r) { delete d.review[k]; return; }
+      if (k.indexOf('::') < 0) {
+        const nk = reviewKey(r.unitId || '', k);
+        d.review[nk] = Object.assign({ qid: k }, r);
+        delete d.review[k];
+      } else if (!r.qid) {
+        r.qid = k.split('::').pop();
+      }
+    });
+    return d;
+  }
   function reviewUpsert(unitId, qid, correct) {
     if (!state.data.review) state.data.review = {};
-    const r = state.data.review[qid] || { unitId, box: 1, due: todayStr(), at: null };
-    r.unitId = unitId;
+    const key = reviewKey(unitId, qid);
+    const r = state.data.review[key] || { unitId, qid, box: 1, due: todayStr(), at: null };
+    r.unitId = unitId; r.qid = qid;
     r.box = correct ? Math.min(5, (r.box || 1) + 1) : 1;
     r.due = addDays(todayStr(), LEITNER_DAYS[r.box - 1]);
     r.at = nowISO();
-    state.data.review[qid] = r;
-    // 같은 문항이 오답노트에 남아 있으면 최신 시각으로 정리
+    state.data.review[key] = r;
     return r;
   }
   function dueReviewList() {
     const t = todayStr();
     const out = [];
-    Object.keys(state.data.review || {}).forEach((qid) => {
-      const r = state.data.review[qid];
+    Object.keys(state.data.review || {}).forEach((key) => {
+      const r = state.data.review[key];
       if (!r || r.due > t) return;
+      const qid = r.qid || key.split('::').pop();
       const entry = unitEntry(r.unitId);
       const meta = entry && window.STUDY_UNITS[entry.unit.id];
       const q = meta && (meta.quiz || []).find((x) => x.id === qid);
-      if (entry && q) out.push({ q, entry, r, qid });
+      if (entry && q) out.push({ q, entry, r, qid, key });
     });
     return out.sort((a, b) => (a.r.due < b.r.due ? -1 : 1));
   }
@@ -1132,6 +1160,7 @@
   }
 
   function addWrong(unitId, q, value) {
+    if (state.data.cleared) delete state.data.cleared[clearedKey(unitId, q.id)];
     state.data.wrong = state.data.wrong.filter((w) => !(w.unitId === unitId && w.qid === q.id));
     state.data.wrong.push({
       id: uid(), unitId, qid: q.id, q: q.q,
@@ -1142,6 +1171,8 @@
   }
   function removeWrong(unitId, qid) {
     state.data.wrong = state.data.wrong.filter((w) => !(w.unitId === unitId && w.qid === qid));
+    if (!state.data.cleared) state.data.cleared = {};
+    state.data.cleared[clearedKey(unitId, qid)] = nowISO();
   }
 
   function clozeHtml(text, value, q) {
@@ -1199,7 +1230,7 @@
     let explain = '';
     if (shown) {
       if (shown.ok) {
-        const box = state.data.review[q.id];
+        const box = state.data.review[reviewKey(unitId, q.id)];
         explain = `<div class="q-explain ok"><b>정답</b> — ${esc(q.explain)}${box ? `<div class="review-next">다음 복습 ${esc(box.due)} · 박스 ${box.box}</div>` : ''}</div>`;
       } else {
         const hint = q.type === 'num' ? numHint(q, Number(shown.value)) : '';
@@ -1235,7 +1266,7 @@
       if (quiz.length && correctCount / quiz.length >= 0.8) pp.done = true;
       if (ok) {
         removeWrong(unitId, q.id);
-        if (state.data.review[q.id]) reviewUpsert(unitId, q.id, true);
+        if (state.data.review[reviewKey(unitId, q.id)]) reviewUpsert(unitId, q.id, true);
       } else {
         addWrong(unitId, q, value);
         reviewUpsert(unitId, q.id, false);
