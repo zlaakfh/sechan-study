@@ -244,7 +244,7 @@
       return { title, raw, body, html: mdToHtml(body) };
     }).filter((s) => s.body || s.html);
     const code = [];
-    const re = /```([A-Za-z0-9+#]*)\s*(?:title=)?"?([^"\n]*)"?\s*\n([\s\S]*?)```/g;
+    const re = /```([A-Za-z0-9+#]+)\s*(?:title=)?"?([^"\n]*)"?\s*\n([\s\S]*?)```/g;
     let m;
     while ((m = re.exec(md))) {
       const lang = m[1] || 'code';
@@ -347,6 +347,10 @@
 
   /* ── 진도 계산 ──────────────────────────────────────── */
   function prog(unitId) {
+    return state.data.progress[unitId] || { slides: [], best: 0, total: 0, attempts: 0, done: false };
+  }
+  /* 쓰기용: 없으면 만들어서 저장 대상으로 */
+  function progW(unitId) {
     if (!state.data.progress[unitId]) state.data.progress[unitId] = { slides: [], best: 0, total: 0, attempts: 0, done: false };
     return state.data.progress[unitId];
   }
@@ -651,7 +655,7 @@
 
     const md = await ensureMd(unitId);
     const meta = window.STUDY_UNITS[unitId] || {};
-    const p = prog(unitId);
+    const p = progW(unitId);
 
     if (state.slide >= md.slides.length) state.slide = 0;
     if (!p.slides) p.slides = [];
@@ -697,7 +701,7 @@
     $('#btn-ai').addEventListener('click', () => copyText(aiPrompt(unit, entry, md), 'AI 질문을 복사했어요 — 클로드나 클피에게 붙여넣으세요'));
     $('#btn-export').addEventListener('click', () => exportUnit(unit, entry, md));
     $('#btn-done').addEventListener('click', () => {
-      const pp = prog(unitId);
+      const pp = progW(unitId);
       pp.done = !pp.done;
       pp.at = nowISO();
       commit();
@@ -726,11 +730,12 @@
       body.innerHTML = `<div class="card pad">슬라이드를 불러오지 못했습니다. 새로고침해 주세요.</div>`;
       return;
     }
+    const pw = progW(unitId);
     const idx = Math.min(state.slide, md.slides.length - 1);
     state.slide = idx;
     const s = md.slides[idx];
-    const read = p.slides || [];
-    if (!read.includes(idx)) { read.push(idx); p.slides = read; p.at = nowISO(); saveLocal(); push(); }
+    const read = pw.slides || [];
+    if (!read.includes(idx)) { read.push(idx); pw.slides = read; pw.at = nowISO(); saveLocal(); push(); }
 
     body.innerHTML = `
       <div class="slide-card">
@@ -833,7 +838,7 @@
       state.data.answers[unitId] = state.data.answers[unitId] || {};
       state.data.answers[unitId][q.id] = oi;
 
-      const pp = prog(unitId);
+      const pp = progW(unitId);
       pp.attempts = (pp.attempts || 0) + 1;
       pp.total = quiz.length;
       const correctCount = quiz.reduce((n, qq) => n + (state.data.answers[unitId][qq.id] === qq.answer ? 1 : 0), 0);

@@ -55,9 +55,10 @@ PY
     TEXT="$2"
     if [ "$1" = "reply" ] || [ -z "$TEXT" ]; then TEXT=$(cat); fi
     [ -n "$TEXT" ] || { echo '{"error":"empty memo"}'; exit 1; }
-    get_raw | python3 - "$TEXT" "$ROW" <<'PY' > "$DIR/scripts/.memo_body.json"
+    get_raw > "$DIR/scripts/.study_cur.json"
+    python3 - "$TEXT" "$ROW" "$DIR/scripts/.study_cur.json" <<'PY' > "$DIR/scripts/.memo_body.json"
 import json, sys, datetime
-rows = json.load(sys.stdin)
+rows = json.load(open(sys.argv[3]))
 data = (rows[0]['data'] if rows else {}) or {}
 memo = data.get('memo') or []
 now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
@@ -66,6 +67,7 @@ data['memo'] = memo[-400:]
 data['savedAt'] = now
 print(json.dumps({"id": sys.argv[2], "data": data, "updated_at": now}, ensure_ascii=False))
 PY
+    rm -f "$DIR/scripts/.study_cur.json"
     curl -s -o /dev/null -w '{"status":%{http_code}}\n' -X POST "$URL/rest/v1/board_state" \
       -H "$H1" -H "$H2" -H "Content-Type: application/json" \
       -H "Prefer: resolution=merge-duplicates,return=minimal" \

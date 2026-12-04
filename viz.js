@@ -88,7 +88,7 @@
     const M = [];
     for (let i = 0; i < d; i++) {
       const row = [];
-      for (let j = 0; j < d; j++) row.push((i === j ? 0.85 : 0) + (rnd() - 0.5) * scale);
+      for (let j = 0; j < d; j++) row.push((i === j ? 1.9 : 0) + (rnd() - 0.5) * scale);
       M.push(row);
     }
     return M;
@@ -100,8 +100,8 @@
   function toHeads(n) {
     const dim = FEAT[0].length;
     return [0, 1, 2].map((h) => {
-      const Wq = seededMatrix(1234 + h * 77, dim, 0.45);
-      const Wk = seededMatrix(9876 + h * 131, dim, 0.45);
+      const Wq = seededMatrix(1234 + h * 77, dim, 0.5);
+      const Wk = seededMatrix(9876 + h * 131, dim, 0.5);
       return FEAT.map((x) => mv(Wq, x)).map((q, i) => ({ q, k: mv(Wk, FEAT[i]) }));
     });
   }
@@ -374,7 +374,7 @@
 
         readout.textContent =
           `g = ${state.gap.toFixed(1)}   d_k = ${state.dk}\n` +
-          `Δ = g / ${state.scaled ? '√d_k = ' + Math.sqrt(state.dk).toFixed(1) : '1 (스케일 없음)'} = ${eff.toFixed(2)}\n` +
+          `Δ = g / ${state.scaled ? `√d_k = ${state.gap.toFixed(1)} / ${Math.sqrt(state.dk).toFixed(1)}` : '1 (스케일 없음)'} = ${eff.toFixed(2)}\n` +
           `최대 확률 ≈ ${(pm * 100).toFixed(1)}%\n` +
           `softmax 기울기 p(1−p) ≈ ${(pm * (1 - pm)).toFixed(4)}` +
           (pm * (1 - pm) < 0.02 ? '   ← 포화: 학습 신호가 거의 0' : '');
