@@ -980,7 +980,6 @@
     const correct = quiz.reduce((n, q) => n + (answers[q.id] === q.answer ? 1 : 0), 0);
     const note = state.data.notes[unit.id] || '';
     const wrongs = wrongFor(unit.id);
-    const email = 'chanykim98@gmail.com';
     const tags = ['sechan-study', entry.subject.id, unit.id, unit.level];
 
     const fm = [
@@ -995,7 +994,6 @@
       `status: ${p.done ? 'done' : 'studying'}`,
       `updated: ${todayStr()}`,
       `source: https://zlaakfh.github.io/sechan-study/#/u/${unit.id}`,
-      `account: ${email}`,
       '---',
       ''
     ].join('\n');
