@@ -1181,7 +1181,7 @@
     if (!items.length) {
       const any = wrongFor().length;
       return `<div class="empty-note">${any
-        ? '이 분야에는 오답이 없습니다.<br>위에서 다른 분야나 <b>전체 오답</b>을 골라 보세요.'
+        ? '지금 고른 범위에는 오답이 없습니다.<br>위에서 다른 분야나 <b>전체 오답</b>을 골라 보세요.'
         : '아직 오답이 없습니다.<br>문제를 틀리면 자동으로 여기에 쌓이고,<br>클피가 다음에 함께 봅니다.'}</div>`;
     }
     return `<div class="wrong-list">${items.map((w) => {
