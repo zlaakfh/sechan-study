@@ -2147,6 +2147,7 @@
     }
     if (parts[0] === 's' && parts[1]) {
       const s = window.STUDY.subjects.find((x) => x.id === parts[1]);
+      if (!s) { location.replace('#/'); return; }   // 영어(eng) 등 분리된 분야의 옛 링크
       state.unitId = null;
       $('#main').innerHTML = renderSubject(parts[1]);
       $('#crumb').innerHTML = `<a href="#/">홈</a><span>›</span><b>${s ? s.icon + ' ' + esc(s.name) : ''}</b>`;
