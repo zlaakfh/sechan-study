@@ -485,6 +485,11 @@
     out.last = rl > ll ? remote.last : (local && local.last) || remote.last || null;
 
 
+    // 이전 IELTS 데이터(백업): 영어는 별도 앱 sechan-ielts(id='ielts')로 이관됐다.
+    // 이 앱은 더 읽지 않지만, 원격 행에 남은 원본을 저장 때 지우지 않도록 그대로 통과시킨다.
+    if (!out.ielts) out.ielts = remote.ielts || (local && local.ielts) || null;
+    if (out.ielts === null) delete out.ielts;
+
     out.savedAt = (local && local.savedAt) || remote.savedAt || null;
     return out;
   }
