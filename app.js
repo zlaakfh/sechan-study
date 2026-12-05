@@ -5,7 +5,8 @@
  *  - ⭐ 우선순위(핀): 분야·단원 별표 → 사이드바 '내 우선순위' + 홈 최상단, data.pins 동기화
  *  - AI 선생님 방: 영어(eng)=제미나이 3곳 / 전공·코딩=클로드 16곳으로 통일
  *  - 오른쪽 패널(4탭): 📝 메모장(기본) · 🔧 앱 요청 · 오답 · 정보
- *      📝 메모장 = 17개 분야 트리 + 항상 떠 있는 필기 에디터, data.notes[key] = {text, updatedAt}
+ *      📝 메모장 = 머리줄(📂 분야 › 노트 ▾) 트리 토글 + 풀폭 필기 에디터, data.notes[key] = {text, updatedAt}
+ *      ✍️ 오답 = 지금 보는 단원·분야로 먼저 걸러 보여 주고, 상단 분야 선택으로 전체·다른 분야 전환
  *      🔧 앱 요청 = 클피에게 단원 추가·앱 수정을 남기는 채팅방 (data.memo[], tag='req')
  *  - Leitner 5박스 복습, 제도 수치 facts.json 날짜 치환, 보기 셔플, num/cloze 문항
  *  - PIN 잠금, 옵시디언(.md) 내보내기, IELTS 영어 탭(#/ielts) 제미나이 연동
@@ -37,6 +38,8 @@
     noteKey: null,       // 열려 있는 노트 키: 's:<분야>' | 'u:<단원>'
     noteAuto: true,      // true면 현재 단원 노트를 따라간다(트리에서 직접 고르면 false)
     noteOpen: {},        // 트리에서 펼친 분야 { 분야id: true/false }
+    noteTreeOpen: false, // 머리줄(📂) 트리 패널 펼침 — 기본은 접힘(에디터 풀폭)
+    wrongScope: 'auto',  // 오답 필터: auto(현재 단원/분야) | all | 's:<분야id>'
     memoTag: 'req',
     sidebarOpen: false,
     unlocked: false,
@@ -855,19 +858,23 @@
     applyRailWidth();
   }
 
-  /* ── 📝 메모장: 17개 분야 트리 + 항상 떠 있는 에디터 ── */
+  /* ── 📝 메모장: 머리줄(📂) 트리 토글 + 풀폭 에디터 ──────
+   * 평소에는 17개 분야 트리가 접혀 있어 필기 칸(textarea)이 패널 폭 전체를 쓰고,
+   * 머리줄 `📂 분야 › 노트 ▾`을 누르면 트리 패널이 에디터 위로 펼쳐진다.
+   * 트리에서 노트를 고르면 패널이 자동으로 닫히고 그 노트가 넓게 열린다.
+   */
   function noteTreeHtml(curKey) {
     const notes = state.data.notes || {};
     const hasText = (k) => { const v = notes[k]; return !!(v && typeof v === 'object' && String(v.text || '').trim()); };
+    const curInfo = noteKeyInfo(curKey);
     return window.STUDY.subjects.map((s) => {
       const subKey = noteKeyForSubject(s.id);
-      const curInfo = noteKeyInfo(curKey);
       const inThis = curInfo && curInfo.subject && curInfo.subject.id === s.id;
       const open = state.noteOpen[s.id] === undefined ? inThis : !!state.noteOpen[s.id];
       const ready = [];
       s.groups.forEach((g) => g.units.forEach((u) => { if (u.ready) ready.push({ g, u }); }));
       return `<div class="nt-branch ${open ? 'open' : ''}">
-        <button type="button" class="nt-sub ${inThis && curKey === subKey ? 'on' : ''}" data-note-toggle="${s.id}" aria-expanded="${open ? 'true' : 'false'}">
+        <button type="button" class="nt-sub ${inThis ? 'on' : ''}" data-note-toggle="${s.id}" aria-expanded="${open ? 'true' : 'false'}">
           <span class="nt-caret">${open ? '▾' : '▸'}</span>
           <span class="nt-ico">${s.icon}</span>
           <span class="nt-nm">${esc(s.name)}</span>
@@ -890,19 +897,50 @@
     }).join('');
   }
 
+  /* 지금 보고 있는 분야: #/s/<id> 화면이거나, 단원 화면이면 그 단원의 분야 */
+  function currentSubjectId() {
+    const m = /^#\/s\/([^/]+)/.exec(location.hash);
+    if (m) {
+      const s = window.STUDY.subjects.find((x) => x.id === m[1]);
+      if (s) return s.id;
+    }
+    const e = state.unitId ? unitEntry(state.unitId) : null;
+    return e ? e.subject.id : null;
+  }
+
+  /* 머리줄: 📂 <분야 아이콘·이름> › <노트 이름> ▾ */
+  function noteHeadHtml(curKey) {
+    const info = noteKeyInfo(curKey);
+    const ent = noteEntry(curKey);
+    const hasDot = !!String(ent.text || '').trim();
+    let icon = '📝', subName = '메모', title = '메모';
+    if (info) {
+      icon = info.subject.icon;
+      subName = info.subject.name;
+      title = info.kind === 'subject' ? '분야 전체 노트' : info.unit.title;
+    }
+    return `<button type="button" class="nh-bar ${state.noteTreeOpen ? 'open' : ''}" data-note-tree-toggle aria-expanded="${state.noteTreeOpen ? 'true' : 'false'}" title="📂 17개 분야 트리 — 눌러서 과목·단원 노트 고르기">
+        <span class="nh-folder" aria-hidden="true">📂</span>
+        <span class="nh-txt">
+          <span class="nh-sub">${icon} ${esc(subName)}</span>
+          <span class="nh-sep">›</span>
+          <span class="nh-title">${esc(title)}${hasDot ? '<span class="nh-dot" title="메모 있음"></span>' : ''}</span>
+        </span>
+        <span class="nh-caret" aria-hidden="true">▾</span>
+      </button>`;
+  }
+
+  function noteJumpHtml() {
+    const ok = !!noteJumpTarget();
+    const cur = !!(state.unitId && noteJumpTarget() && currentNoteKey() === noteKeyForUnit(state.unitId));
+    return `<button type="button" class="np-jump ${ok ? '' : 'off'} ${cur ? 'on' : ''}" id="btn-note-now" ${ok ? '' : 'disabled'} title="${ok ? (cur ? '지금 이 단원의 메모를 쓰고 있습니다' : '지금 보고 있는 단원의 메모로 이동') : '단원을 열면 그 단원 메모로 바로 갈 수 있습니다'}">📍 단원 메모</button>`;
+  }
+
   function noteEditorHtml(curKey) {
     const info = noteKeyInfo(curKey);
     const ent = noteEntry(curKey);
-    const path = info ? (info.kind === 'subject'
-      ? `${info.subject.icon} ${esc(info.subject.name)} <em>분야 전체 노트</em>`
-      : `${info.subject.icon} ${esc(info.subject.name)} <em>· ${esc(info.group.name)}</em>`) : '';
-    const title = info ? (info.kind === 'subject' ? `${info.subject.name} 분야 노트` : info.unit.title) : '메모';
     const when = ent.updatedAt ? `${fmtDay(ent.updatedAt)} ${fmtTime(ent.updatedAt)}` : '아직 없음';
     return `
-      <div class="ne-head">
-        <div class="ne-title">${esc(title)}</div>
-        <div class="ne-path">${path}</div>
-      </div>
       <textarea id="note-area" class="ne-area" spellcheck="false" placeholder="${info && info.kind === 'unit'
         ? '이 단원을 공부하며 든 생각 · 헷갈린 부분 · 다시 볼 것 · 예제 계산 (자동 저장)'
         : '이 분야 전체에 걸치는 메모 · 앞으로 볼 것 · 큰 그림 (자동 저장)'}">${esc(ent.text)}</textarea>
@@ -925,21 +963,44 @@
     const pane = document.createElement('div');
     pane.className = 'rail-pane note-pane';
     const curKey = currentNoteKey();
-    const jumpOk = !!noteJumpTarget();
     pane.innerHTML = `
-      <div class="rail-pane-head note-head">
-        <span>📝 메모장 <span class="rph-sub">17개 분야</span></span>
-        <button type="button" class="np-jump ${jumpOk ? '' : 'off'}" id="btn-note-now" ${jumpOk ? '' : 'disabled'}
-          title="지금 보고 있는 단원의 메모로 이동">📍 현재 단원 메모</button>
-      </div>
+      <div class="rail-pane-head note-head" id="note-head">${noteHeadHtml(curKey)}${noteJumpHtml()}</div>
       <div class="note-body">
-        <nav class="note-tree" id="note-tree" aria-label="17개 분야 메모 트리">${noteTreeHtml(curKey)}</nav>
         <div class="note-editor" id="note-editor">${noteEditorHtml(curKey)}</div>
+        <div class="note-pop" id="note-pop" ${state.noteTreeOpen ? '' : 'hidden'}>
+          <div class="note-pop-head">
+            <span>📂 17개 분야 · 노트 고르기</span>
+            <button type="button" class="npop-x" data-note-tree-close aria-label="트리 닫기">✕</button>
+          </div>
+          <nav class="note-tree" id="note-tree" aria-label="17개 분야 메모 트리">${noteTreeHtml(curKey)}</nav>
+        </div>
       </div>`;
     const area = $('#note-area', pane);
-    area.addEventListener('input', () => onNoteInput(area));
-    area.addEventListener('blur', () => flushNote());
+    if (area) {
+      area.addEventListener('input', () => onNoteInput(area));
+      area.addEventListener('blur', () => flushNote());
+    }
     return pane;
+  }
+
+  function toggleNoteTree(force) {
+    state.noteTreeOpen = force === undefined ? !state.noteTreeOpen : !!force;
+    if (state.noteTreeOpen) {
+      const info = noteKeyInfo(currentNoteKey());
+      if (info) state.noteOpen[info.subject.id] = true;
+    }
+    const pop = $('#note-pop');
+    if (pop) {
+      pop.hidden = !state.noteTreeOpen;
+      if (state.noteTreeOpen) {
+        const tree = $('#note-tree');
+        if (tree) tree.innerHTML = noteTreeHtml(currentNoteKey());
+        const on = $('#note-tree .nt-node.on');
+        if (on) setTimeout(() => { try { on.scrollIntoView({ block: 'nearest' }); } catch (e) { } }, 0);
+      }
+    }
+    const bar = $('.nh-bar');
+    if (bar) { bar.classList.toggle('open', state.noteTreeOpen); bar.setAttribute('aria-expanded', state.noteTreeOpen ? 'true' : 'false'); }
   }
 
   /* 입력은 즉시 데이터에 반영하고, 저장 표시·동기화만 0.4초 디바운스 */
@@ -960,7 +1021,9 @@
       if (s2) { s2.textContent = '저장됨'; s2.className = 'ne-state saved'; }
       const m2 = $('#note-meta');
       if (m2) m2.textContent = `${ent.text.length.toLocaleString('ko-KR')}자 · 저장 ${fmtDay(ent.updatedAt)} ${fmtTime(ent.updatedAt)}`;
-      // 트리의 메모 있음 점 표시만 조용히 갱신
+      // 머리줄의 '메모 있음' 점과 트리 점 표시만 조용히 갱신
+      const head = $('#note-head');
+      if (head) head.innerHTML = noteHeadHtml(currentNoteKey()) + noteJumpHtml();
       const tree = $('#note-tree');
       if (tree) tree.innerHTML = noteTreeHtml(currentNoteKey());
     }, 400);
@@ -981,26 +1044,28 @@
     state.noteKey = key;
     state.noteAuto = false;
     state.noteOpen[info.subject.id] = true;
+    state.noteTreeOpen = false;       // 고르면 트리는 자동으로 닫힌다
     paintNotePane();
+    const area = $('#note-area');
+    if (area) { try { area.focus(); area.setSelectionRange(area.value.length, area.value.length); } catch (e) { } }
   }
 
   function paintNotePane() {
     const curKey = currentNoteKey();
-    const tree = $('#note-tree');
+    const head = $('#note-head');
+    if (head) head.innerHTML = noteHeadHtml(curKey) + noteJumpHtml();
+    const editing = !!(document.activeElement && document.activeElement.id === 'note-area');
     const editor = $('#note-editor');
-    if (tree) tree.innerHTML = noteTreeHtml(curKey);
     if (editor) editor.innerHTML = noteEditorHtml(curKey);
+    const tree = $('#note-tree');
+    if (tree) tree.innerHTML = noteTreeHtml(curKey);
+    const pop = $('#note-pop');
+    if (pop) pop.hidden = !state.noteTreeOpen;
     const area = $('#note-area');
     if (area) {
       area.addEventListener('input', () => onNoteInput(area));
       area.addEventListener('blur', () => flushNote());
-      if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.closest('.note-pane')) area.focus();
-    }
-    const jump = $('#btn-note-now');
-    if (jump) {
-      const ok = !!noteJumpTarget();
-      jump.disabled = !ok;
-      jump.classList.toggle('off', !ok);
+      if (editing) { area.focus(); try { area.setSelectionRange(area.value.length, area.value.length); } catch (e) { } }
     }
   }
 
@@ -1053,21 +1118,117 @@
     return s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   }
 
+  /* ── ✍️ 오답: 지금 보는 단원·분야로 먼저 걸러 보여 주고, 분야를 골라 바꿀 수 있다
+   * state.wrongScope: 'auto'(현재 단원/분야) | 'all'(전체) | 's:<분야id>'(그 분야만)
+   */
+  function wrongSubjectOf(w) {
+    const e = unitEntry(w.unitId);
+    return e ? e.subject.id : null;
+  }
+  function wrongCountIn(sid) {
+    return state.data.wrong.filter((w) => wrongSubjectOf(w) === sid).length;
+  }
+  function wrongUnitIdNow() {
+    return state.unitId && unitEntry(state.unitId) ? state.unitId : null;
+  }
+  function wrongSelectValue() {
+    const sc = state.wrongScope || 'auto';
+    if (sc.indexOf('s:') === 0) {
+      const sid = sc.slice(2);
+      if (window.STUDY.subjects.some((s) => s.id === sid)) return sc;
+      return 'all';
+    }
+    if (sc === 'auto' && !wrongUnitIdNow() && !currentSubjectId()) return 'all';
+    return sc === 'auto' || sc === 'all' ? sc : 'all';
+  }
+  function wrongFiltered() {
+    const all = wrongFor();
+    const sc = wrongSelectValue();
+    const uid = wrongUnitIdNow();
+    const sid = currentSubjectId();
+    if (sc === 'auto') {
+      if (uid) return all.filter((w) => w.unitId === uid);
+      if (sid) return all.filter((w) => wrongSubjectOf(w) === sid);
+      return all;
+    }
+    if (sc.indexOf('s:') === 0) {
+      const s = sc.slice(2);
+      return all.filter((w) => wrongSubjectOf(w) === s);
+    }
+    return all;
+  }
+  function wrongOptionsHtml() {
+    const all = wrongFor();
+    const cur = wrongSelectValue();
+    const opts = [];
+    const uid = wrongUnitIdNow();
+    const sid = currentSubjectId();
+    if (uid) {
+      const e = unitEntry(uid);
+      const n = all.filter((w) => w.unitId === uid).length;
+      opts.push({ v: 'auto', label: `📍 현재 단원 · ${e.unit.title} (${n})` });
+    } else if (sid) {
+      const s = window.STUDY.subjects.find((x) => x.id === sid);
+      opts.push({ v: 'auto', label: `📍 현재 분야 · ${s.icon} ${s.name} (${wrongCountIn(sid)})` });
+    }
+    opts.push({ v: 'all', label: `전체 오답 (${all.length})` });
+    window.STUDY.subjects.forEach((s) => {
+      opts.push({ v: 's:' + s.id, label: `${s.icon} ${s.name} (${wrongCountIn(s.id)})` });
+    });
+    return opts.map((o) => `<option value="${esc(o.v)}"${o.v === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+  }
+  function wrongListHtml(items) {
+    if (!items.length) {
+      const any = wrongFor().length;
+      return `<div class="empty-note">${any
+        ? '이 분야에는 오답이 없습니다.<br>위에서 다른 분야나 <b>전체 오답</b>을 골라 보세요.'
+        : '아직 오답이 없습니다.<br>문제를 틀리면 자동으로 여기에 쌓이고,<br>클피가 다음에 함께 봅니다.'}</div>`;
+    }
+    return `<div class="wrong-list">${items.map((w) => {
+      const idx = unitEntry(w.unitId);
+      const title = idx ? idx.unit.title : w.unitId;
+      return `<div class="wrong-item">
+        <div class="wi-top">
+          <span class="wi-sub">${idx ? `${idx.subject.icon} ${esc(idx.subject.name)} · ${esc(title)}` : esc(title)}</span>
+          <span style="margin-left:auto">${fmtDay(w.at)}</span>
+        </div>
+        <div class="wi-q">${esc(w.q)}</div>
+        <div class="wi-a">내 답 <span class="wi-x">${esc(w.chosenText)}</span> · 정답 <b>${esc(w.answerText)}</b></div>
+        ${idx ? `<div class="wi-acts"><button type="button" class="wi-open" data-wrong-unit="${esc(w.unitId)}">이 단원 문제 다시 풀기 →</button></div>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+  function wrongBodyHtml() {
+    const items = wrongFiltered();
+    const total = wrongFor().length;
+    const sc = wrongSelectValue();
+    const filtered = sc !== 'all';
+    return `<div class="wrong-filter">
+        <label class="wf-lb" for="wrong-filter">분야</label>
+        <select id="wrong-filter" aria-label="오답 분야 선택">${wrongOptionsHtml()}</select>
+      </div>
+      ${filtered ? `<div class="wrong-scope-note">전체 ${total}건 중 <b>${items.length}건</b>${sc === 'auto' ? ' · 지금 보는 화면 기준' : ''}</div>` : ''}
+      ${wrongListHtml(items)}`;
+  }
   function wrongPane() {
     const pane = document.createElement('div');
     pane.className = 'rail-pane';
-    const items = wrongFor(state.unitId && window.STUDY_UNITS[state.unitId] ? state.unitId : null);
-    pane.innerHTML = `<div class="rail-pane-head"><span>✍️ 오답노트</span><span style="font-weight:400;color:var(--faint);font-size:10px">${items.length}건</span></div>` +
-      (items.length ? `<div class="wrong-list">${items.map((w) => {
-        const idx = unitEntry(w.unitId);
-        const title = idx ? idx.unit.title : w.unitId;
-        return `<div class="wrong-item">
-          <div class="wi-top"><span>${esc(title)}</span><span style="margin-left:auto">${fmtDay(w.at)}</span></div>
-          <div class="wi-q">${esc(w.q)}</div>
-          <div class="wi-a">내 답 <span class="wi-x">${esc(w.chosenText)}</span> · 정답 <b>${esc(w.answerText)}</b></div>
-        </div>`;
-      }).join('')}</div>` : `<div class="empty-note">아직 오답이 없습니다.<br>문제를 틀리면 자동으로 여기에 쌓이고,<br>클피가 다음에 함께 봅니다.</div>`);
+    const items = wrongFiltered();
+    const total = wrongFor().length;
+    pane.innerHTML = `<div class="rail-pane-head"><span>✍️ 오답노트</span><span class="rph-sub" id="wrong-count" style="font-weight:400;color:var(--faint);font-size:10px">${items.length !== total ? `${items.length} / ${total}건` : `${total}건`}</span></div>
+      <div id="wrong-body">${wrongBodyHtml()}</div>`;
     return pane;
+  }
+  function paintWrongPane() {
+    const body = $('#wrong-body');
+    if (!body) return;
+    body.innerHTML = wrongBodyHtml();
+    const cnt = $('#wrong-count');
+    if (cnt) {
+      const items = wrongFiltered();
+      const total = wrongFor().length;
+      cnt.textContent = items.length !== total ? `${items.length} / ${total}건` : `${total}건`;
+    }
   }
 
   function infoPane() {
@@ -1146,7 +1307,7 @@
       <ol class="fg-steps">
         <li><span class="fg-no">①</span><div><b>⭐ 우선순위 단원 열기</b><small>왼쪽 <b>내 우선순위</b>·홈 맨 위에서 바로</small></div></li>
         <li><span class="fg-no">②</span><div><b>💬 막히면 AI 선생님 방에서 바로 질문</b><small>영어 = 제미나이 3곳 · 전공·코딩 = 클로드 16곳</small></div></li>
-        <li><span class="fg-no">③</span><div><b>📝 오른쪽 메모장에 필기</b><small>17개 분야 트리에서 과목·단원 메모를 골라 바로 적기 (항상 떠 있음)</small></div></li>
+        <li><span class="fg-no">③</span><div><b>📝 오른쪽 메모장에 필기</b><small>머리줄 📂를 누르면 17개 분야·단원 트리가 펼쳐지고, 고르면 바로 닫혀 필기 칸이 넓게 열립니다</small></div></li>
         <li><span class="fg-no">④</span><div><b>🌙 매일 밤 11:30 자동 정리</b><small>메모장 필기는 옵시디언으로, 🔧 앱 요청은 클로드에게</small></div></li>
       </ol>
     </section>`;
@@ -1204,7 +1365,7 @@
       <section class="hero">
         <div class="hero-eyebrow">${greet} · ${todayStr()}</div>
         <h1>17개 분야, ${st.total}단원.<br>전공을 처음부터 다시, 논문이 읽히는 데까지.</h1>
-        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 단원 화면의 <b>💬 클로드·제미나이 선생님 방</b>으로 바로 들어가 물어보고, 공부하며 든 생각은 오른쪽 <b>📝 메모장</b>(17개 분야 트리)에 단원별로 적으면 매일 밤 클피가 옵시디언에 정리하고, 앱에 바랐던 것은 <b>🔧 앱 요청</b> 탭에 남깁니다.</p>
+        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 단원 화면의 <b>💬 클로드·제미나이 선생님 방</b>으로 바로 들어가 물어보고, 공부하며 든 생각은 오른쪽 <b>📝 메모장</b>(머리줄 📂에서 과목·단원 선택)에 단원별로 적으면 매일 밤 클피가 옵시디언에 정리하고, 앱에 바랐던 것은 <b>🔧 앱 요청</b> 탭에 남깁니다. 틀린 문제는 <b>오답</b> 탭에서 지금 보는 분야 것부터 모아 봅니다.</p>
       </section>
 
       <div class="home-cards">
@@ -2575,6 +2736,14 @@
       }
       const railBtn = e.target.closest('[data-rail]');
       if (railBtn) { e.preventDefault(); setRailTab(railBtn.dataset.rail); return; }
+      // 📝 메모장 머리줄: 트리 패널 열기/닫기
+      const noteTreeBtn = e.target.closest('[data-note-tree-toggle]');
+      if (noteTreeBtn) { toggleNoteTree(); return; }
+      const noteTreeClose = e.target.closest('[data-note-tree-close]');
+      if (noteTreeClose) { toggleNoteTree(false); return; }
+      // ✍️ 오답 → 그 단원 문제 다시 풀기
+      const wrongGo = e.target.closest('[data-wrong-unit]');
+      if (wrongGo) { state.railTab = 'wrong'; location.hash = `#/u/${wrongGo.dataset.wrongUnit}/quiz`; return; }
       // 📝 메모장 트리: 분야 펼치기/접기
       const noteTog = e.target.closest('[data-note-toggle]');
       if (noteTog) {
@@ -2622,6 +2791,13 @@
       }
     });
 
+    // ✍️ 오답 탭: 분야 필터 선택
+    document.addEventListener('change', (e) => {
+      if (e.target.id !== 'wrong-filter') return;
+      state.wrongScope = e.target.value || 'all';
+      paintWrongPane();
+    });
+
     // 🔧 앱 요청 남기기 (이제 요청 전용 — 태그는 항상 'req')
     document.addEventListener('submit', (e) => {
       if (e.target.id !== 'memo-form') return;
@@ -2640,6 +2816,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (!$('#lock-screen').hidden) return;
+      if (e.key === 'Escape' && state.noteTreeOpen) { toggleNoteTree(false); return; }
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
       if (state.tab === 'slides' && state.unitId) {
