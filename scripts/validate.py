@@ -66,9 +66,11 @@ def check_curriculum():
         err("curriculum.js: 코딩 실습에 Rust 단원이 남아 있습니다")
     if re.search(r"\bRust\b", src):
         err("curriculum.js: 'Rust' 문자열이 남아 있습니다")
-    subjects = re.findall(r"id: '(math|ai|cv3d|robot|ee|mech|hw|cs|code|civic|mle|eng|au|econ|sys|prod|sci)'", src)
-    if len(subjects) < 17:
-        err(f"curriculum.js: 분야 {len(subjects)}개 (목표 17개)")
+    subjects = re.findall(r"id: '(math|ai|cv3d|robot|ee|mech|hw|cs|code|civic|mle|au|econ|sys|prod|sci)'", src)
+    if len(subjects) < 16:
+        err(f"curriculum.js: 분야 {len(subjects)}개 (목표 16개)")
+    if re.search(r"id: 'eng'", src):
+        err("curriculum.js: 영어(eng) 분야가 남아 있습니다 — IELTS 전용 앱(sechan-ielts)으로 분리됨")
     return ids, merged, subjects
 
 
