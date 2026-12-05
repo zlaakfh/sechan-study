@@ -955,3 +955,10 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
   .start-card h1 .sc-one{font-size:18px}
   .sc-actions .btn{flex:1 1 auto;text-align:center}
 }
+
+/* 홈 상단 한 줄 요약이 좁은 화면에서도 겹치지 않게 */
+@media (max-width:520px){
+  .home-lead > span:last-child{font-size:10.5px}
+  .cf-head{padding:12px 13px}
+  .cf-body{padding:0 13px 13px}
+}
