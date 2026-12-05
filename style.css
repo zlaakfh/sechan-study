@@ -759,20 +759,20 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
 /* 필기 칸이 패널 폭 전체를 쓴다 — 트리는 머리줄을 눌렀을 때만 펼쳐지는 패널 */
 .rail-pane.note-pane{display:flex;flex-direction:column;height:min(78vh,700px);position:relative}
 .note-head{padding:8px 9px 8px 10px;gap:6px;justify-content:flex-start;align-items:center;border-bottom:1px solid var(--line);background:var(--panel)}
-.nh-bar{display:flex;align-items:center;gap:6px;flex:1;min-width:0;border:1px solid var(--line-strong);background:var(--panel-2);color:var(--ink);border-radius:10px;padding:6px 9px;font-size:12px;font-weight:600;cursor:pointer;text-align:left;line-height:1.35}
+.nh-bar{display:flex;align-items:center;gap:7px;flex:1;min-width:0;border:1px solid var(--line-strong);background:var(--panel-2);color:var(--ink);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;cursor:pointer;text-align:left;line-height:1.35}
 .nh-bar:hover{border-color:var(--accent);background:var(--accent-soft)}
 .nh-bar.open{border-color:var(--accent);background:var(--accent-soft)}
-.nh-folder{font-size:13px;flex:0 0 auto}
+.nh-folder{font-size:14px;flex:0 0 auto}
 .nh-txt{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap}
 .nh-sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .nh-sep{color:var(--faint);flex:0 0 auto;font-weight:400}
 .nh-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-weight:600}
 .nh-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent);margin-left:4px;vertical-align:middle}
-.nh-caret{flex:0 0 auto;font-size:9px;color:var(--faint);transition:transform .15s}
+.nh-caret{flex:0 0 auto;font-size:10px;color:var(--muted);transition:transform .15s}
 .nh-bar.open .nh-caret{transform:rotate(180deg)}
-.np-jump{margin-left:0;border:1px solid var(--line-strong);background:var(--panel);color:var(--accent-ink);font-size:10px;font-weight:700;padding:5px 7px;border-radius:99px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.np-jump{margin-left:0;border:1px solid var(--line-strong);background:var(--panel);color:var(--accent-ink);font-size:10.5px;font-weight:700;padding:6px 8px;border-radius:99px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
 .npj-pin{margin-right:2px}
-.npj-txt{font-size:10px}
+.npj-txt{font-size:10.5px}
 .np-jump:hover{background:var(--accent-soft);border-color:var(--accent)}
 .np-jump.off{color:var(--faint);border-color:var(--line);cursor:default;background:var(--panel)}
 .np-jump.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
