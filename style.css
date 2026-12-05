@@ -811,3 +811,5 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
   .rail-tabs button{font-size:11px;padding:7px 2px}
   .rail-tabs button .rt-n{display:none}
 }
+/* 🔧 앱 요청 탭: 태그 토글이 없어진 만큼 대화창을 조금 더 길게 */
+.memo-guide + .chat{max-height:min(46vh,470px)}
