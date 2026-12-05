@@ -771,6 +771,8 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
 .nh-caret{flex:0 0 auto;font-size:9px;color:var(--faint);transition:transform .15s}
 .nh-bar.open .nh-caret{transform:rotate(180deg)}
 .np-jump{margin-left:0;border:1px solid var(--line-strong);background:var(--panel);color:var(--accent-ink);font-size:10px;font-weight:700;padding:5px 7px;border-radius:99px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.npj-pin{margin-right:2px}
+.npj-txt{font-size:10px}
 .np-jump:hover{background:var(--accent-soft);border-color:var(--accent)}
 .np-jump.off{color:var(--faint);border-color:var(--line);cursor:default;background:var(--panel)}
 .np-jump.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
@@ -828,6 +830,7 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
 
 @media (max-width:1020px){
   .rail-pane.note-pane{height:auto}
+  .note-body{flex-direction:column}
   .note-pop{order:-1;position:static;inset:auto;max-height:min(52vh,420px);border-top:0;border-bottom:1px solid var(--line);box-shadow:none}
   .ne-area{min-height:320px}
 }
@@ -836,12 +839,13 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
   .rail-tabs button{font-size:11.5px;padding:7px 3px}
   .nh-bar{font-size:11.5px;padding:6px 8px}
   .np-jump{font-size:9.5px;padding:5px 6px}
+  .npj-txt{font-size:9.5px}
 }
 @media (max-width:400px){
   .rail-tabs button{font-size:11px;padding:7px 2px}
   .rail-tabs button .rt-n{display:none}
-  .np-jump{font-size:0;padding:5px 7px}
-  .np-jump::before{content:"📍";font-size:11px}
+  .npj-txt{display:none}
+  .np-jump{padding:5px 8px}
 }
 
 /* 🔧 앱 요청 탭: 태그 토글이 없어진 만큼 대화창을 조금 더 길게 */

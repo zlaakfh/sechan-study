@@ -933,7 +933,7 @@
   function noteJumpHtml() {
     const ok = !!noteJumpTarget();
     const cur = !!(state.unitId && noteJumpTarget() && currentNoteKey() === noteKeyForUnit(state.unitId));
-    return `<button type="button" class="np-jump ${ok ? '' : 'off'} ${cur ? 'on' : ''}" id="btn-note-now" ${ok ? '' : 'disabled'} title="${ok ? (cur ? '지금 이 단원의 메모를 쓰고 있습니다' : '지금 보고 있는 단원의 메모로 이동') : '단원을 열면 그 단원 메모로 바로 갈 수 있습니다'}">📍 단원 메모</button>`;
+    return `<button type="button" class="np-jump ${ok ? '' : 'off'} ${cur ? 'on' : ''}" id="btn-note-now" ${ok ? '' : 'disabled'} title="${ok ? (cur ? '지금 이 단원의 메모를 쓰고 있습니다' : '지금 보고 있는 단원의 메모로 이동') : '단원을 열면 그 단원 메모로 바로 갈 수 있습니다'}"><span class="npj-pin">📍</span><span class="npj-txt">단원 메모</span></button>`;
   }
 
   function noteEditorHtml(curKey) {
