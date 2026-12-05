@@ -4,6 +4,7 @@
  *  - 홈 3카드(이어서/오늘의 복습/오늘의 추천), Leitner 5박스 복습
  *  - 제도 수치 facts.json 날짜 기반 치환, 보기 셔플, num/cloze 문항
  *  - PIN 잠금, 옵시디언(.md) 내보내기, AI 선생님 질문 복사
+ *  - IELTS 영어 탭(#/ielts): 제미나이 공부방 3곳 연동, data.ielts 동기화·내보내기
  */
 (function () {
   'use strict';
@@ -16,7 +17,7 @@
 
   /* ── 상태 ───────────────────────────────────────────── */
   function defaultData() {
-    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, savedAt: null };
+    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, ielts: defaultIelts(), savedAt: null };
   }
   const LEITNER_DAYS = [1, 3, 7, 16, 35];   // 박스1~5 간격(일)
   const state = {
@@ -418,6 +419,9 @@
     const rl = (remote.last && remote.last.at) || '';
     out.last = rl > ll ? remote.last : (local && local.last) || remote.last || null;
 
+    // ielts: items id 기준 최신 at + done OR(복습 완료 버튼 기록 우선), vocab id 기준, rooms 원격 우선, updatedAt 최신
+    out.ielts = mergeIelts(local && local.ielts, remote.ielts);
+
     out.savedAt = (local && local.savedAt) || remote.savedAt || null;
     return out;
   }
@@ -605,6 +609,7 @@
         r.qid = k.split('::').pop();
       }
     });
+    d.ielts = normIelts(d.ielts);
     return d;
   }
   function reviewUpsert(unitId, qid, correct) {
@@ -853,6 +858,8 @@
           </div>
         </div>
       </div>
+
+      ${ieltsHomeCard()}
 
       <div class="hero-stats">
         <div><b>${st.ready}</b>열린 단원</div>
@@ -1516,11 +1523,483 @@
     toast('옵시디언 노트(.md)를 내려받았어요');
   }
 
+  /* ── IELTS 영어 (제미나이 공부방 연동) ─────────────────── */
+  const IELTS_AREAS = [
+    { key: 'listening', label: '리스닝', en: 'Listening', icon: '🎧' },
+    { key: 'speaking', label: '스피킹', en: 'Speaking', icon: '🗣️' },
+    { key: 'reading', label: '리딩', en: 'Reading', icon: '📖' },
+    { key: 'writing', label: '라이팅', en: 'Writing', icon: '✍️' }
+  ];
+  const IELTS_AREA_KEYS = IELTS_AREAS.map((a) => a.key);
+  const IELTS_AREA_ALIAS = {
+    l: 'listening', s: 'speaking', r: 'reading', w: 'writing',
+    '리스닝': 'listening', '듣기': 'listening', '스피킹': 'speaking', '말하기': 'speaking',
+    '리딩': 'reading', '읽기': 'reading', '라이팅': 'writing', '쓰기': 'writing'
+  };
+  const IELTS_KINDS = { wrong: '오답', correction: '첨삭', feedback: '피드백', note: '메모' };
+  const IELTS_GOAL = '목표: 호주 이민 — 리스닝·리딩·라이팅·스피킹 네 영역을 고르게 목표 밴드까지 끌어올리기';
+  const IELTS_DEFAULT_ROOMS = [
+    { id: 'gemini-ls', area: 'listening,speaking', title: '리스닝·스피킹', url: 'https://gemini.google.com/app/62731dc305e22794' },
+    { id: 'gemini-r', area: 'reading', title: '리딩', url: 'https://gemini.google.com/app/5f16ee8f957a8c1c' },
+    { id: 'gemini-w', area: 'writing', title: 'Writing', url: 'https://gemini.google.com/app/a56d7c099499bde9' }
+  ];
+  const IELTS_MAX_ITEMS = 1000;
+  const IELTS_MAX_VOCAB = 2000;
+  const IELTS_TASKS = {
+    listening: [
+      '1) Write a short IELTS Listening Section 3-style transcript (about 200 words: two students and a tutor) and give me 5 questions (form completion + multiple choice).',
+      '2) Do not show the answers until I reply. Then mark my answers and explain each mistake (distractors, paraphrase, spelling, plural -s).',
+      '3) Reuse at least 3 of my vocabulary words in the transcript.',
+      '4) Finish with 2 follow-up questions that target my weak points above.'
+    ],
+    speaking: [
+      '1) Act as an IELTS examiner. Ask me 3 Speaking Part 1 questions one at a time, then one Part 2 cue card, then 2 Part 3 questions.',
+      '2) After each answer, give short feedback on Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy, with an estimated band.',
+      '3) Show a Band 7+ version of my answer and highlight the upgraded phrases.',
+      '4) Make me use at least 3 of my vocabulary words.'
+    ],
+    reading: [
+      '1) Give me an academic-style passage (about 350 words) on a topic such as the Australian environment, health or technology.',
+      '2) Add 6 questions: 3 True/False/Not Given and 3 matching headings or sentence completion.',
+      '3) Wait for my answers, then mark them and quote the exact sentence that proves each answer (show the paraphrase pairs).',
+      '4) Explain my wrong answers above the same way and give me 2 similar questions.'
+    ],
+    writing: [
+      '1) Ask me first whether I am taking Academic or General Training, then give me one Writing Task 2 prompt (Task 1 if I ask).',
+      '2) After I write, estimate my band for Task Response, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy.',
+      '3) Rewrite my weakest paragraph to Band 7+ and list every change as before → after.',
+      '4) Check whether I repeated the mistakes listed above.'
+    ]
+  };
+
+  function defaultIelts() {
+    return { updatedAt: null, rooms: [], items: [], vocab: [] };
+  }
+  function ielStr(v) { return v == null ? '' : String(v); }
+  function ielHash(s) {
+    const str = String(s);
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  function ielArea(a) {
+    const k = ielStr(a).trim().toLowerCase();
+    if (IELTS_AREA_KEYS.includes(k)) return k;
+    return IELTS_AREA_ALIAS[k] || 'general';
+  }
+  /* 시각 비교: '+09:00'과 'Z'가 섞여도 실제 시간으로 비교 (파싱 불가면 문자열 비교) */
+  function ielCmp(a, b) {
+    const x = Date.parse(a || ''), y = Date.parse(b || '');
+    if (!isNaN(x) && !isNaN(y)) return x - y;
+    if (isNaN(x) !== isNaN(y)) return isNaN(x) ? -1 : 1;
+    return (a || '') < (b || '') ? -1 : ((a || '') > (b || '') ? 1 : 0);
+  }
+  function ielTags(v) {
+    const arr = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(',') : []);
+    return arr.map((t) => ielStr(t).trim().replace(/^#/, '')).filter(Boolean);
+  }
+  function normIelItem(it) {
+    const area = ielArea(it.area);
+    const kind = IELTS_KINDS[it.kind] ? it.kind : 'note';
+    const at = ielStr(it.at);
+    const id = ielStr(it.id).trim() || 'iel-' + ielHash([area, kind, it.title, it.q, it.mine, at].map(ielStr).join('|'));
+    return Object.assign({}, it, {
+      id, area, kind,
+      title: ielStr(it.title), q: ielStr(it.q), mine: ielStr(it.mine), correct: ielStr(it.correct), explain: ielStr(it.explain),
+      tags: ielTags(it.tags), at, done: !!it.done, source: ielStr(it.source)
+    });
+  }
+  function normIelVocab(v) {
+    const area = ielArea(v.area);
+    const word = ielStr(v.word).trim();
+    const id = ielStr(v.id).trim() || 'voc-' + ielHash(area + '|' + word.toLowerCase());
+    return Object.assign({}, v, { id, word, meaning: ielStr(v.meaning), example: ielStr(v.example), area, at: ielStr(v.at) });
+  }
+  function normIelRoom(r) {
+    const url = ielStr(r.url).trim();
+    return Object.assign({}, r, {
+      id: ielStr(r.id).trim() || 'room-' + ielHash(url),
+      area: ielStr(r.area), title: ielStr(r.title) || '공부방',
+      url: /^https?:\/\//i.test(url) ? url : ''
+    });
+  }
+  /* l=로컬 쪽, r=원격 쪽. 내용은 at 최신(동률이면 원격), done은 OR.
+   * 단 '복습 완료' 버튼을 누른 기록(doneAt)이 있으면 그 쪽이 이김(양쪽 다 있으면 더 최근) → 완료 취소도 동기화됨 */
+  function pickIelItem(l, r) {
+    if (!l) return r;
+    if (!r) return l;
+    const out = Object.assign({}, ielCmp(l.at, r.at) > 0 ? l : r);
+    let w = null;
+    if (l.doneAt && r.doneAt) w = ielCmp(l.doneAt, r.doneAt) >= 0 ? l : r;
+    else if (l.doneAt) w = l;
+    else if (r.doneAt) w = r;
+    if (w) { out.done = !!w.done; out.doneAt = w.doneAt; }
+    else { out.done = !!(l.done || r.done); delete out.doneAt; }
+    return out;
+  }
+  function pickIelVocab(l, r) {
+    if (!l) return r;
+    if (!r) return l;
+    return ielCmp(l.at, r.at) > 0 ? l : r;
+  }
+  function mergeIelById(a, b, pick) {
+    const map = {};
+    [].concat(a || [], b || []).forEach((x) => {
+      if (!x || !x.id) return;
+      map[x.id] = map[x.id] ? pick(map[x.id], x) : x;
+    });
+    return Object.keys(map).map((k) => map[k]).sort((p, q) => ielCmp(p.at, q.at));
+  }
+  function normIelts(x) {
+    const src = (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
+    const isObj = (v) => v && typeof v === 'object';
+    const items = mergeIelById((Array.isArray(src.items) ? src.items : []).filter(isObj).map(normIelItem), [], pickIelItem).slice(-IELTS_MAX_ITEMS);
+    const vocab = mergeIelById((Array.isArray(src.vocab) ? src.vocab : []).filter(isObj).map(normIelVocab).filter((v) => v.word), [], pickIelVocab).slice(-IELTS_MAX_VOCAB);
+    const seen = {};
+    const rooms = (Array.isArray(src.rooms) ? src.rooms : []).filter(isObj).map(normIelRoom)
+      .filter((r) => r.url && !seen[r.id] && (seen[r.id] = true));
+    return Object.assign({}, src, { updatedAt: src.updatedAt ? String(src.updatedAt) : null, rooms, items, vocab });
+  }
+  /* 병합: items id 기준(위 pickIelItem) · vocab id 기준 최신 at · rooms 원격 우선(비어 있으면 로컬) · updatedAt 최신 */
+  function mergeIelts(local, remote) {
+    const l = normIelts(local), r = normIelts(remote);
+    return Object.assign({}, l, r, {
+      updatedAt: ielCmp(l.updatedAt, r.updatedAt) > 0 ? l.updatedAt : (r.updatedAt || l.updatedAt || null),
+      rooms: r.rooms.length ? r.rooms : l.rooms,
+      items: mergeIelById(l.items, r.items, pickIelItem).slice(-IELTS_MAX_ITEMS),
+      vocab: mergeIelById(l.vocab, r.vocab, pickIelVocab).slice(-IELTS_MAX_VOCAB)
+    });
+  }
+
+  function ielData() {
+    const d = state.data.ielts;
+    if (!d || !Array.isArray(d.items) || !Array.isArray(d.vocab) || !Array.isArray(d.rooms)) state.data.ielts = normIelts(d);
+    return state.data.ielts;
+  }
+  function ielRooms() {
+    const d = ielData();
+    return d.rooms.length ? d.rooms : IELTS_DEFAULT_ROOMS;
+  }
+  function ielAreaMeta(k) {
+    return IELTS_AREAS.find((a) => a.key === k) || { key: 'general', label: '공통', en: 'General', icon: '🌏' };
+  }
+  function ielRoomAreas(r) {
+    return ielStr(r.area).toLowerCase().split(/[\s,+/·]+/).map(ielArea).filter((a) => a !== 'general');
+  }
+  function ielDay(at) {
+    if (!at) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return at;
+    const d = new Date(at);
+    if (isNaN(d.getTime())) return String(at).slice(0, 10);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function ielWhen(at) {
+    if (!at) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return fmtDay(at + 'T00:00:00');
+    const d = new Date(at);
+    if (isNaN(d.getTime())) return String(at);
+    return fmtDay(at) + ' ' + fmtTime(at);
+  }
+  function ielByNewest(a, b) { return ielCmp(b.at, a.at); }
+  function ielCut(s, n) {
+    const t = ielStr(s).replace(/\s+/g, ' ').trim();
+    return t.length > n ? t.slice(0, n - 1) + '…' : t;
+  }
+  function ielStats(area) {
+    const d = ielData();
+    const inArea = (x) => area === 'all' || x.area === area;
+    const items = d.items.filter(inArea);
+    const c = (k) => items.filter((it) => it.kind === k).length;
+    return {
+      wrong: c('wrong'), correction: c('correction'), feedback: c('feedback'), note: c('note'),
+      vocab: d.vocab.filter(inArea).length,
+      open: items.filter((it) => !it.done).length,
+      total: items.length
+    };
+  }
+  function setIeltsNav(on) {
+    const b = $('#btn-ielts');
+    if (!b) return;
+    b.classList.toggle('on', !!on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+
+  function ielRoomLinks(area, small) {
+    return ielRooms().map((r, i) => {
+      const on = area !== 'all' && ielRoomAreas(r).includes(area);
+      return `<a class="iel-room ${on ? 'on' : ''} ${small ? 'sm' : ''}" href="${esc(r.url)}" target="_blank" rel="noopener">` +
+        `<span class="iel-room-no">${'①②③④⑤⑥'[i] || '·'}</span><span>${esc(r.title)}</span><span class="iel-room-go">↗</span></a>`;
+    }).join('');
+  }
+
+  function ieltsHomeCard() {
+    const d = ielData();
+    const st = ielStats('all');
+    const t = todayStr();
+    const fresh = d.items.filter((it) => ielDay(it.at) === t).length;
+    const title = st.open ? `오늘 볼 IELTS ${st.open}개` : (st.total ? '오늘 볼 IELTS 없음 · 모두 복습 완료' : '아직 동기화된 기록 없음');
+    return `<section class="ielts-home">
+        <a class="ih-main" href="#/ielts">
+          <span class="ih-label">🇦🇺 IELTS 영어 · 제미나이 공부방</span>
+          <span class="ih-title">${title}</span>
+          <span class="ih-sub">오늘 새로 ${fresh} · 오답 ${st.wrong} · 첨삭 ${st.correction} · 어휘 ${st.vocab}${d.updatedAt ? ' · 동기화 ' + esc(ielWhen(d.updatedAt)) : ''}</span>
+        </a>
+        <a class="ih-go" href="#/ielts">IELTS 열기 →</a>
+        <div class="ih-rooms">${ielRoomLinks('all', true)}</div>
+      </section>`;
+  }
+
+  function ielItemHtml(it) {
+    const a = ielAreaMeta(it.area);
+    const kindLabel = IELTS_KINDS[it.kind] || '메모';
+    const field = (label, text) => (text ? `<div class="iel-field"><span class="iel-fl">${label}</span><div class="iel-fv">${esc(text)}</div></div>` : '');
+    let body = '';
+    if (it.kind === 'wrong') {
+      body = field('문제', it.q) +
+        (it.mine || it.correct ? `<div class="iel-ans">내 답 <span class="iel-x">${esc(it.mine || '(없음)')}</span> · 정답 <b>${esc(it.correct || '-')}</b></div>` : '') +
+        field('해설', it.explain);
+    } else if (it.kind === 'correction') {
+      body = field('과제', it.q) +
+        `<div class="iel-diff">
+          <div class="iel-before"><span class="iel-fl">Before</span><div class="iel-fv">${esc(it.mine || '-')}</div></div>
+          <div class="iel-arrow">→</div>
+          <div class="iel-after"><span class="iel-fl">After</span><div class="iel-fv">${esc(it.correct || '-')}</div></div>
+        </div>` +
+        field('코멘트', it.explain);
+    } else {
+      body = field(it.kind === 'feedback' ? '상황' : '내용', it.q) +
+        field(it.kind === 'feedback' ? '피드백' : '메모', it.explain) +
+        field('내 답', it.mine) + field('제안', it.correct);
+    }
+    const title = it.title || ielCut(it.q, 70);
+    const src = it.source ? (/^https?:\/\//i.test(it.source) ? `<a href="${esc(it.source)}" target="_blank" rel="noopener">출처 ↗</a>` : esc(it.source)) : '';
+    return `<article class="iel-item k-${it.kind} ${it.done ? 'done' : ''}">
+        <div class="iel-top">
+          <span class="iel-badge">${a.icon} ${esc(a.label)}</span>
+          <span class="iel-kind k-${it.kind}">${kindLabel}</span>
+          <span class="iel-when">${esc(ielWhen(it.at))}</span>
+          <button type="button" class="iel-done ${it.done ? 'on' : ''}" data-iel-done="${esc(it.id)}" aria-pressed="${it.done ? 'true' : 'false'}">${it.done ? '✓ 복습 완료' : '복습 완료'}</button>
+        </div>
+        ${title ? `<div class="iel-title">${esc(title)}</div>` : ''}
+        ${body}
+        ${it.tags.length || src ? `<div class="iel-foot">${it.tags.map((t) => `<span class="iel-tag">#${esc(t)}</span>`).join('')}${src ? `<span class="iel-src">${src}</span>` : ''}</div>` : ''}
+      </article>`;
+  }
+
+  function renderIeltsPage(area) {
+    const d = ielData();
+    const inArea = (x) => area === 'all' || x.area === area;
+    const items = d.items.filter(inArea).slice().sort(ielByNewest);
+    const vocab = d.vocab.filter(inArea).slice().sort(ielByNewest);
+    const empty = !d.items.length && !d.vocab.length;
+    const st = ielStats(area);
+    const areasShown = area === 'all' ? IELTS_AREAS : IELTS_AREAS.filter((a) => a.key === area);
+    const tabs = [{ key: 'all', label: '전체', icon: '🇦🇺' }].concat(IELTS_AREAS);
+
+    $('#main').innerHTML = `
+      <section class="ielts-hero">
+        <div class="hero-eyebrow">IELTS · ${todayStr()}${d.updatedAt ? ' · 마지막 동기화 ' + esc(ielWhen(d.updatedAt)) : ''}</div>
+        <h1>IELTS 영어 · 제미나이 공부방 연동</h1>
+        <p>${esc(IELTS_GOAL)}</p>
+        <div class="iel-rooms">${ielRoomLinks(area, false)}</div>
+      </section>
+
+      <div class="iel-tabs" role="tablist">
+        ${tabs.map((t) => {
+          const s = ielStats(t.key);
+          const on = area === t.key;
+          return `<a role="tab" class="iel-tab ${on ? 'on' : ''}" aria-selected="${on ? 'true' : 'false'}" href="#/ielts${t.key === 'all' ? '' : '/' + t.key}">${t.icon} ${esc(t.label)}${s.open ? ` <span class="iel-tab-n">${s.open}</span>` : ''}</a>`;
+        }).join('')}
+      </div>
+
+      <div class="iel-summary">
+        ${areasShown.map((a) => {
+          const s = ielStats(a.key);
+          return `<div class="iel-sum">
+            <div class="iel-sum-head"><span>${a.icon} ${esc(a.label)}</span><span class="iel-sum-en">${a.en}</span></div>
+            <div class="iel-sum-nums">오답 <b>${s.wrong}</b> · 교정 <b>${s.correction}</b> · 어휘 <b>${s.vocab}</b> · 피드백 <b>${s.feedback}</b></div>
+            <button type="button" class="btn btn-sm" data-iel-ask="${a.key}">🤖 AI 선생님에게 물어보기</button>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div class="iel-toolbar">
+        <span class="iel-count">${area === 'all' ? '전체' : esc(ielAreaMeta(area).label)} 기록 ${items.length}건 · 미완료 ${st.open} · 어휘 ${vocab.length}</span>
+        <button type="button" class="btn btn-sm" id="iel-export">⬇️ 옵시디언 IELTS 노트 내보내기(.md)</button>
+      </div>
+
+      ${empty ? `<div class="card pad iel-empty">아직 제미나이 공부방에서 동기화된 기록이 없습니다. 공부방에서 학습하면 매일 밤 클피가 이 화면으로 옮겨 옵니다.</div>` : `
+      <div class="sec-title"><h2>학습 기록</h2><span>오답 · 첨삭 · 피드백 · 메모</span></div>
+      <div class="iel-items" id="iel-items">
+        ${items.length ? items.map(ielItemHtml).join('') : `<div class="card pad empty-note">이 영역에는 아직 기록이 없습니다.</div>`}
+      </div>
+      <div class="sec-title"><h2>어휘</h2><span>${vocab.length}개</span></div>
+      ${vocab.length ? `<div class="table-wrap iel-vocab"><table>
+        <thead><tr><th>단어</th><th>뜻</th><th>예문</th></tr></thead>
+        <tbody>${vocab.map((v) => `<tr>
+          <td><b>${esc(v.word)}</b>${area === 'all' ? `<div class="iel-vocab-area">${ielAreaMeta(v.area).icon} ${esc(ielAreaMeta(v.area).label)}</div>` : ''}</td>
+          <td>${esc(v.meaning)}</td>
+          <td class="iel-ex">${esc(v.example)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : `<div class="card pad empty-note">이 영역에는 아직 어휘가 없습니다.</div>`}`}`;
+
+    const main = $('#main');
+    $$('[data-iel-ask]', main).forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.ielAsk;
+      copyText(ieltsPrompt(k), `${ielAreaMeta(k).label} 연습 프롬프트를 복사했어요 — 제미나이 공부방이나 클로드에 붙여넣으세요`);
+    }));
+    $('#iel-export', main).addEventListener('click', () => exportIelts(area));
+    const list = $('#iel-items', main);
+    if (list) list.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-iel-done]');
+      if (!b) return;
+      const it = ielData().items.find((x) => x.id === b.dataset.ielDone);
+      if (!it) return;
+      it.done = !it.done;
+      it.doneAt = nowISO();
+      commit();
+      const y = window.scrollY;
+      renderIeltsPage(area);
+      window.scrollTo(0, y);
+      toast(it.done ? '복습 완료로 표시했어요' : '복습 완료를 취소했어요');
+    });
+
+    state.unitId = null;
+    renderTree(); renderOverall(); renderRail();
+  }
+
+  function ieltsPrompt(area) {
+    const a = ielAreaMeta(area);
+    const d = ielData();
+    const open = d.items.filter((it) => it.area === area && !it.done).sort(ielByNewest).slice(0, 6);
+    const words = d.vocab.filter((v) => v.area === area).sort(ielByNewest).slice(0, 12);
+    const lines = [];
+    lines.push(`You are my IELTS ${a.en} coach. I am preparing for IELTS to migrate to Australia (sechan-study).`);
+    lines.push('Talk to me in English. Use Korean only for short explanations of my mistakes.');
+    if (open.length) {
+      lines.push('');
+      lines.push('My recent mistakes and corrections (not reviewed yet):');
+      open.forEach((it) => {
+        if (it.kind === 'wrong') lines.push(`- [wrong] ${ielCut(it.q, 160)} | my answer: ${ielCut(it.mine, 80)} | correct: ${ielCut(it.correct, 80)}`);
+        else if (it.kind === 'correction') lines.push(`- [correction] ${ielCut(it.mine, 160)} → ${ielCut(it.correct, 160)}${it.explain ? ' (' + ielCut(it.explain, 120) + ')' : ''}`);
+        else lines.push(`- [${it.kind}] ${ielCut((it.title ? it.title + ': ' : '') + (it.explain || it.q), 200)}`);
+      });
+    }
+    if (words.length) {
+      lines.push('');
+      lines.push('Vocabulary I am learning: ' + words.map((v) => `${v.word}${v.meaning ? ' (' + ielCut(v.meaning, 30) + ')' : ''}`).join(', '));
+    }
+    lines.push('');
+    lines.push('Task:');
+    (IELTS_TASKS[area] || []).forEach((t) => lines.push(t));
+    lines.push('');
+    lines.push('질문: (여기에 질문을 적어 주세요)');
+    return lines.join('\n');
+  }
+
+  function exportIelts(area) {
+    const d = ielData();
+    const st = ielStats(area);
+    const keys = area === 'all' ? IELTS_AREA_KEYS.concat('general') : [area];
+    const label = area === 'all' ? '' : ' · ' + ielAreaMeta(area).en;
+    const mdText = (s) => ielStr(s).replace(/\r/g, '').trim().replace(/\n/g, '\n    ');
+    const cell = (s) => ielStr(s).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim();
+    const tagMd = (tags) => tags.map((t) => '#' + t.replace(/\s+/g, '-')).join(' ');
+    const when = (at) => (at && !isNaN(Date.parse(at)) && !/^\d{4}-\d{2}-\d{2}$/.test(at) ? ielDay(at) + ' ' + fmtTime(at) : ielStr(at));
+
+    const fm = [
+      '---',
+      `title: "IELTS 영어 노트${label}"`,
+      `area: ${area}`,
+      `tags: [sechan-study, ielts${area === 'all' ? '' : ', ' + area}]`,
+      `items: ${st.total}`,
+      `open: ${st.open}`,
+      `vocab: ${st.vocab}`,
+      `synced: "${d.updatedAt || ''}"`,
+      `updated: ${todayStr()}`,
+      `source: https://zlaakfh.github.io/sechan-study/#/ielts${area === 'all' ? '' : '/' + area}`,
+      '---',
+      ''
+    ].join('\n');
+
+    const out = [`# IELTS 영어 노트${label}`, '', `> ${IELTS_GOAL}`, '', '## 제미나이 공부방'];
+    ielRooms().forEach((r) => out.push(`- [${r.title}](${r.url})`));
+    out.push('');
+
+    keys.forEach((k) => {
+      const meta = ielAreaMeta(k);
+      const its = d.items.filter((it) => it.area === k).sort(ielByNewest);
+      const voc = d.vocab.filter((v) => v.area === k).sort(ielByNewest);
+      if (k === 'general' && !its.length && !voc.length) return;
+      out.push(`## ${meta.icon} ${meta.label} (${meta.en})`, '');
+
+      const head = (it) => `- [${it.done ? 'x' : ' '}] **${cell(it.title || ielCut(it.q, 80) || IELTS_KINDS[it.kind])}**`;
+      const qLine = (it, lbl) => (it.q && (it.title || it.q.length > 80 || it.q.indexOf('\n') >= 0) ? `  - ${lbl}: ${mdText(it.q)}` : '');
+      const tail = (it) => [
+        it.tags.length ? `  - 태그: ${tagMd(it.tags)}` : '',
+        it.at ? `  - 시각: ${when(it.at)}` : '',
+        it.source ? `  - 출처: ${it.source}` : ''
+      ];
+      const sec = (title, kind, fmt, skipEmpty) => {
+        const list = its.filter((it) => it.kind === kind);
+        if (skipEmpty && !list.length) return;
+        out.push(`### ${title}`);
+        out.push(list.length ? list.map((it) => fmt(it).concat(tail(it)).filter(Boolean).join('\n')).join('\n') : '- (아직 없음)');
+        out.push('');
+      };
+
+      sec('오답', 'wrong', (it) => [head(it), qLine(it, '문제'),
+        `  - 내 답: ${mdText(it.mine) || '(없음)'}`, `  - 정답: ${mdText(it.correct) || '-'}`,
+        it.explain ? `  - 해설: ${mdText(it.explain)}` : '']);
+      sec('첨삭', 'correction', (it) => [head(it), qLine(it, '과제'),
+        `  - Before: ${mdText(it.mine) || '-'}`, `  - After: ${mdText(it.correct) || '-'}`,
+        it.explain ? `  - 코멘트: ${mdText(it.explain)}` : '']);
+
+      out.push('### 어휘');
+      if (voc.length) {
+        out.push('| 단어 | 뜻 | 예문 |', '| --- | --- | --- |');
+        voc.forEach((v) => out.push(`| ${cell(v.word)} | ${cell(v.meaning)} | ${cell(v.example)} |`));
+      } else {
+        out.push('- (아직 없음)');
+      }
+      out.push('');
+
+      sec('피드백', 'feedback', (it) => [head(it), qLine(it, '상황'),
+        it.explain ? `  - 피드백: ${mdText(it.explain)}` : '',
+        it.mine ? `  - 내 답: ${mdText(it.mine)}` : '', it.correct ? `  - 제안: ${mdText(it.correct)}` : '']);
+      sec('메모', 'note', (it) => [head(it), qLine(it, '내용'),
+        it.explain ? `  - 메모: ${mdText(it.explain)}` : ''], true);
+    });
+
+    const text = fm + out.join('\n') + '\n';
+    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `sechan-study_ielts_${area}_${todayStr()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('옵시디언 IELTS 노트(.md)를 내려받았어요');
+  }
+
   /* ── 라우팅 ─────────────────────────────────────────── */
   async function route() {
     const h = location.hash.replace(/^#\/?/, '');
     const parts = h.split('/').filter(Boolean);
     cleanupViz();
+    setIeltsNav(parts[0] === 'ielts');
+    if (parts[0] === 'ielts') {
+      state.unitId = null;
+      const area = IELTS_AREA_KEYS.includes(parts[1]) ? parts[1] : 'all';
+      if (parts[1] && area === 'all') { location.replace('#/ielts'); return; }
+      renderIeltsPage(area);
+      $('#crumb').innerHTML = area === 'all'
+        ? '<a href="#/">홈</a><span>›</span><b>🇦🇺 IELTS</b>'
+        : `<a href="#/">홈</a><span>›</span><a href="#/ielts">🇦🇺 IELTS</a><span>›</span><b>${esc(ielAreaMeta(area).label)}</b>`;
+      window.scrollTo({ top: 0 });
+      return;
+    }
     if (parts.length === 0) {
       state.unitId = null;
       $('#main').innerHTML = renderHome();
