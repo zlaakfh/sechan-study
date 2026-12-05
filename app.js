@@ -1,10 +1,12 @@
-/* sechan study — 앱 본체 (2026-12-05 2차 업그레이드)
+/* sechan study — 앱 본체 (2026-12-05 3차 UX 개편)
  *  - 17개 분야 트리 · 단원 화면(슬라이드/시각화/문제집/코딩)
  *  - Supabase(board_state, id='study') 양방향 동기화: push 직전 원격과 병합
- *  - 홈 3카드(이어서/오늘의 복습/오늘의 추천), Leitner 5박스 복습
- *  - 제도 수치 facts.json 날짜 기반 치환, 보기 셔플, num/cloze 문항
- *  - PIN 잠금, 옵시디언(.md) 내보내기, AI 선생님 질문 복사
- *  - IELTS 영어 탭(#/ielts): 제미나이 공부방 3곳 연동, data.ielts 동기화·내보내기
+ *  - 홈: 내 공부 흐름 4단계 가이드 · ⭐ 지금 집중할 공부(우선순위) · 3카드 · 내 AI 선생님 방
+ *  - ⭐ 우선순위(핀): 분야·단원 별표 → 사이드바 '내 우선순위' + 홈 최상단, data.pins 동기화
+ *  - AI 선생님 방: 영어(eng)=제미나이 3곳 / 전공·코딩=클로드 16곳으로 통일
+ *  - 오른쪽 패널: 📝 내 공부 메모 & 클피 요청 (공부 메모 / 앱 요청 태그, data.memo[].tag)
+ *  - Leitner 5박스 복습, 제도 수치 facts.json 날짜 치환, 보기 셔플, num/cloze 문항
+ *  - PIN 잠금, 옵시디언(.md) 내보내기, IELTS 영어 탭(#/ielts) 제미나이 연동
  */
 (function () {
   'use strict';
@@ -17,7 +19,7 @@
 
   /* ── 상태 ───────────────────────────────────────────── */
   function defaultData() {
-    return { v: 2, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, ielts: defaultIelts(), savedAt: null };
+    return { v: 3, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, pins: {}, ielts: defaultIelts(), savedAt: null };
   }
   const LEITNER_DAYS = [1, 3, 7, 16, 35];   // 박스1~5 간격(일)
   const state = {
@@ -30,6 +32,7 @@
     sync: 'idle',
     dirty: false,
     railTab: 'memo',
+    memoTag: 'note',     // 📝 공부 메모 | 🔧 앱 요청
     sidebarOpen: false,
     unlocked: false,
     facts: null,
@@ -43,6 +46,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nowISO = () => new Date().toISOString();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function isHomeRoute() { const h = location.hash; return !h || h === '#' || h === '#/'; }
 
   function toast(msg) {
     const t = $('#toast');
@@ -406,6 +410,13 @@
     // deferred
     out.deferred = Object.assign({}, remote.deferred || {}, (local && local.deferred) || {});
 
+    // pins (키: 's:<분야>' / 'u:<단원>' — at이 최신인 쪽 채택, on=false는 해제 기록)
+    out.pins = Object.assign({}, (local && local.pins) || {});
+    Object.keys(remote.pins || {}).forEach((k) => {
+      const l = out.pins[k], r = remote.pins[k];
+      if (!l || (r.at || '') > (l.at || '')) out.pins[k] = r;
+    });
+
     // notes
     out.notes = Object.assign({}, remote.notes || {});
     Object.keys((local && local.notes) || {}).forEach((uid) => {
@@ -597,6 +608,14 @@
   function migrateData(d) {
     if (!d.review) d.review = {};
     if (!d.cleared) d.cleared = {};
+    if (!d.pins || typeof d.pins !== 'object') d.pins = {};
+    Object.keys(d.pins).forEach((k) => {
+      const p = d.pins[k];
+      if (!p || typeof p !== 'object') { delete d.pins[k]; return; }
+      if (!p.at) p.at = '';
+      p.on = !!p.on;
+    });
+    if (!Array.isArray(d.memo)) d.memo = [];
     Object.keys(d.review).forEach((k) => {
       const r = d.review[k];
       if (!r) { delete d.review[k]; return; }
@@ -645,8 +664,10 @@
     tree.innerHTML = window.STUDY.subjects.map((s) => {
       const st = subjectStat(s.id);
       const open = s.id === activeSubject;
+      const pin = isPinned('subject', s.id);
       return `<button type="button" class="tree-subj ${open ? 'on' : ''}" data-subject="${s.id}">
           <span class="ico">${s.icon}</span><span class="nm">${esc(s.name)}</span>
+          <span class="pin-star sm ${pin ? 'on' : ''}" data-pin-sub="${s.id}" role="button" tabindex="0" aria-pressed="${pin ? 'true' : 'false'}" title="${pin ? '우선순위 해제' : '우선순위로 고정'}">${pin ? '★' : '☆'}</span>
           <span class="cnt">${st.ready ? st.done + '/' + st.ready : st.all}</span>
         </button>
         <div class="tree-units ${open ? 'open' : ''}" data-units="${s.id}">
@@ -661,6 +682,7 @@
             }).join('')).join('')}
         </div>`;
     }).join('');
+    renderPins();
   }
 
   function renderOverall() {
@@ -671,6 +693,68 @@
       <div class="overall-top" style="margin-top:9px"><span>전체 로드맵</span><span>${st.total}단원</span></div>`;
     $('#ready-count').textContent = st.ready;
     $('#unit-count').textContent = st.total;
+  }
+
+  /* ── ⭐ 우선순위(핀) ──────────────────────────────── */
+  function pinKey(kind, id) { return (kind === 'subject' ? 's:' : 'u:') + id; }
+  function isPinned(kind, id) {
+    const p = (state.data.pins || {})[pinKey(kind, id)];
+    return !!(p && p.on);
+  }
+  function pinnedList(kind) {
+    const pins = state.data.pins || {};
+    const pre = kind === 'subject' ? 's:' : 'u:';
+    return Object.keys(pins)
+      .filter((k) => k.indexOf(pre) === 0 && pins[k] && pins[k].on)
+      .map((k) => ({ id: k.slice(2), at: pins[k].at || '' }))
+      .sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+  function togglePin(kind, id) {
+    state.data.pins = state.data.pins || {};
+    const k = pinKey(kind, id);
+    const was = isPinned(kind, id);
+    state.data.pins[k] = { at: nowISO(), on: !was };
+    commit();
+    syncStars();
+    renderPins();
+    if (isHomeRoute()) $('#main').innerHTML = renderHome();
+    toast(was ? '⭐ 우선순위에서 뺐어요' : '⭐ 맨 위에 고정했어요 — 홈 최상단에도 뜹니다');
+  }
+  function paintStar(el, on) {
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.title = on ? '우선순위 해제' : '우선순위로 고정';
+    if (el.classList.contains('pin-big')) el.textContent = on ? '★ 우선순위 해제' : '☆ 우선순위 고정';
+    else el.textContent = on ? '★' : '☆';
+  }
+  function syncStars() {
+    $$('[data-pin-unit]').forEach((el) => paintStar(el, isPinned('unit', el.dataset.pinUnit)));
+    $$('[data-pin-sub]').forEach((el) => paintStar(el, isPinned('subject', el.dataset.pinSub)));
+  }
+  function renderPins() {
+    const el = $('#pins');
+    if (!el) return;
+    const units = pinnedList('unit').map((p) => unitEntry(p.id)).filter(Boolean);
+    const subs = pinnedList('subject').map((p) => window.STUDY.subjects.find((s) => s.id === p.id)).filter(Boolean);
+    const n = units.length + subs.length;
+    const head = `<div class="pins-head"><span>⭐ 내 우선순위</span>${n ? `<span class="pins-n">${n}</span>` : ''}</div>`;
+    if (!n) {
+      el.innerHTML = head + `<p class="pins-empty">분야·단원 옆 <b>☆</b>를 누르면 여기 맨 위에 고정되고, 홈 최상단에도 뜹니다.</p>`;
+      return;
+    }
+    el.innerHTML = head + `<div class="pins-list">` +
+      units.map((e) => {
+        const p = prog(e.unit.id);
+        const tot = unitTotal(e.unit.id);
+        const bd = p.done ? '✓' : (tot && p.best ? `${p.best}/${tot}` : '');
+        return `<button type="button" class="pin-item ${state.unitId === e.unit.id ? 'on' : ''}" data-unit="${e.unit.id}" title="${esc(e.unit.title)}">
+            <span class="pi-ico">${e.subject.icon}</span><span class="pi-nm">${esc(e.unit.title)}</span>${bd ? `<span class="pi-bd">${bd}</span>` : ''}
+          </button>`;
+      }).join('') +
+      subs.map((s) => `<button type="button" class="pin-item subj" data-subject="${s.id}" title="${esc(s.name)} 분야">
+            <span class="pi-ico">${s.icon}</span><span class="pi-nm">${esc(s.name)}</span><span class="pi-bd subj">분야</span>
+          </button>`).join('') +
+      `</div>`;
   }
 
   function setRailTab(tab) {
@@ -688,7 +772,7 @@
     const wcount = wrongFor().length;
     rail.innerHTML = `
       <div class="rail-tabs" role="tablist">
-        <button type="button" class="${state.railTab === 'memo' ? 'on' : ''}" data-rail="memo">클피${unread ? '<span class="badge"></span>' : ''}</button>
+        <button type="button" class="${state.railTab === 'memo' ? 'on' : ''}" data-rail="memo">📝 메모${unread ? '<span class="badge"></span>' : ''}</button>
         <button type="button" class="${state.railTab === 'wrong' ? 'on' : ''}" data-rail="wrong">오답 <span style="color:var(--faint)">${wcount}</span></button>
         <button type="button" class="${state.railTab === 'info' ? 'on' : ''}" data-rail="info">정보</button>
       </div>`;
@@ -707,21 +791,37 @@
       const sep = day !== lastDay ? `<div class="chat-day">${day}</div>` : '';
       lastDay = day;
       const isMe = m.who !== 'clpi';
+      const tag = !isMe ? '' : (m.tag === 'req' ? '<span class="msg-tag req">🔧 앱 요청</span>' : '<span class="msg-tag note">📝 공부 메모</span>');
       return `${sep}<div class="msg ${isMe ? 'me' : 'clpi'}">
         <span class="av">${isMe ? '나' : '클'}</span>
-        <div><div class="bubble">${linkify(esc(m.text))}</div><div class="tm">${fmtTime(m.at)}</div></div>
+        <div>${tag}<div class="bubble">${linkify(esc(m.text))}</div><div class="tm">${fmtTime(m.at)}</div></div>
       </div>`;
-    }).join('') : `<div class="chat-empty">클피에게 질문·메모를 남겨 보세요.<br>클피가 읽고 답을 여기에 남깁니다.<br><span style="color:var(--faint)">앱과 서버가 자동으로 동기화됩니다.</span></div>`;
+    }).join('') : `<div class="chat-empty">아직 남긴 메모가 없습니다.<br><b>공부 메모</b>는 매일 밤 11:30 옵시디언으로,<br><b>앱 요청</b>은 클로드에게 전달됩니다.</div>`;
 
+    const entryNow = state.unitId && window.STUDY.index[state.unitId] ? window.STUDY.index[state.unitId] : null;
+    const subj = entryNow ? entryNow.subject : null;
+    let roomBtn = '';
+    if (subj && subj.id === 'eng') roomBtn = `<a class="mg-room" href="#/ielts">🇦🇺 제미나이 IELTS 공부방 열기 →</a>`;
+    else if (subj && claudeRoom(subj.id)) roomBtn = `<a class="mg-room" href="${claudeRoom(subj.id).url}" target="_blank" rel="noopener">💬 ${esc(subj.name)} 클로드 공부방 열기 ↗</a>`;
+
+    const tag = state.memoTag === 'req' ? 'req' : 'note';
     pane.innerHTML = `
-      <div class="rail-pane-head"><span>💬 클피에게</span><span style="font-weight:400;color:var(--faint);font-size:10px">선생님 채널</span></div>
+      <div class="rail-pane-head"><span>📝 내 공부 메모 & 클피 요청</span><span class="rph-sub">밤 11:30 정리</span></div>
+      <div class="memo-guide">
+        <p class="mg-warn">❓ 공부 질문은 <b>클로드·제미나이 선생님 방</b>에 바로 하세요!</p>
+        <p class="mg-body">여기는 <b>① 내가 공부하며 남기는 '내 메모'</b>(매일 밤 클피가 옵시디언에 저장)와 <b>② '이 단원 추가/수정해 줘' 같은 앱 개편 요청</b>(클피가 클로드에게 전달)을 적는 곳입니다.</p>
+        ${roomBtn}
+      </div>
       <div class="chat" id="chat">${chatHtml}</div>
       <form class="rail-form" id="memo-form">
-        <textarea id="memo-input" placeholder="질문·막힌 부분·요청 (예: 이 부분 3번 더 설명해줘)"></textarea>
+        <div class="tag-toggle">
+          <button type="button" class="tag-btn note ${tag === 'note' ? 'on' : ''}" data-memo-tag="note">📝 공부 메모</button>
+          <button type="button" class="tag-btn req ${tag === 'req' ? 'on' : ''}" data-memo-tag="req">🔧 앱 요청</button>
+        </div>
+        <textarea id="memo-input" placeholder="${tag === 'req' ? '예: 이 단원 추가해 줘 / 시각화를 이렇게 바꿔 줘 (클피가 클로드에게 전달)' : '예: 오늘 배운 것 한 줄 정리, 헷갈린 부분, 나중에 다시 볼 것'}"></textarea>
         <div class="rf-row">
-          <span class="hint">전송하면 서버에 저장됩니다</span>
-          <button type="button" class="btn btn-sm" id="btn-ask-copy">질문 복사</button>
-          <button type="submit" class="btn btn-sm btn-primary">보내기</button>
+          <span class="hint" id="memo-hint">${tag === 'req' ? '앱 요청 · 클피가 클로드에게 전달' : '공부 메모 · 밤 11:30 옵시디언에 저장'}</span>
+          <button type="submit" class="btn btn-sm btn-primary">남기기</button>
         </div>
       </form>`;
     requestAnimationFrame(() => {
@@ -815,6 +915,58 @@
     return { entry, item };
   }
 
+  /* ── 홈: 내 공부 흐름 4단계 ────────────────────── */
+  function flowGuide() {
+    let closed = false;
+    try { closed = localStorage.getItem('study-guide') === 'closed'; } catch (e) { }
+    return `<section class="flow-guide ${closed ? 'closed' : ''}" id="flow-guide">
+      <button type="button" class="fg-head" data-guide="toggle" aria-expanded="${closed ? 'false' : 'true'}">
+        <span class="fg-title">📖 내 공부 흐름 — 이 앱은 이렇게 씁니다</span>
+        <span class="fg-tog">${closed ? '4단계 보기 ▸' : '접기 ▴'}</span>
+      </button>
+      <ol class="fg-steps">
+        <li><span class="fg-no">①</span><div><b>⭐ 우선순위 단원 열기</b><small>왼쪽 <b>내 우선순위</b>·홈 맨 위에서 바로</small></div></li>
+        <li><span class="fg-no">②</span><div><b>💬 막히면 AI 선생님 방에서 바로 질문</b><small>영어 = 제미나이 3곳 · 전공·코딩 = 클로드 16곳</small></div></li>
+        <li><span class="fg-no">③</span><div><b>📝 오른쪽에 내 공부 메모 남기기</b><small>공부하며 든 생각 · 질문 · "이거 고쳐줘" 요청</small></div></li>
+        <li><span class="fg-no">④</span><div><b>🌙 매일 밤 11:30 자동 정리</b><small>클피가 메모는 옵시디언으로, 앱 요청은 클로드에게</small></div></li>
+      </ol>
+    </section>`;
+  }
+
+  /* ── 홈: ⭐ 지금 집중할 공부 ─────────────────────── */
+  function focusCard() {
+    const units = pinnedList('unit').map((p) => unitEntry(p.id)).filter(Boolean).slice(0, 8);
+    const subs = pinnedList('subject').map((p) => window.STUDY.subjects.find((s) => s.id === p.id)).filter(Boolean);
+    const head = `<div class="fc-head"><span class="fc-label">⭐ 지금 집중할 공부</span><span class="fc-sub">별표한 순서대로 — 누르면 바로 열립니다</span></div>`;
+    if (!units.length && !subs.length) {
+      const rec = recommendEntry();
+      return `<section class="focus-card empty">
+        ${head}
+        <p class="fc-empty">아직 고정한 단원이 없습니다. <b>분야·단원 옆 ☆</b>를 누르면 여기 최상단에 떠서, 앱을 열자마자 바로 들어갈 수 있습니다.</p>
+        ${rec ? `<div class="fc-rec"><span>지금 추천: <b>${esc(rec.entry.unit.title)}</b> · ${esc(rec.entry.subject.name)}</span>
+          <button type="button" class="btn btn-sm" data-pin-unit="${rec.entry.unit.id}">☆ 이 단원 고정</button>
+          <a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">열기 →</a></div>` : ''}
+      </section>`;
+    }
+    return `<section class="focus-card">
+      ${head}
+      <div class="fc-list">
+        ${units.map((e) => {
+          const p = prog(e.unit.id);
+          const tot = unitTotal(e.unit.id);
+          const bd = p.done ? '✓ 완료' : (tot ? `${p.best || 0}/${tot}` : (e.unit.ready ? '열기 →' : '예정'));
+          return `<a class="fc-item" href="#/u/${e.unit.id}/slides">
+            <span class="fc-ico">${e.subject.icon}</span>
+            <span class="fc-body"><b>${esc(e.unit.title)}</b><small>${esc(e.subject.name)} · ${esc(e.group.name)} · ${esc(e.unit.level)}</small></span>
+            <span class="fc-bd ${p.done ? 'done' : ''}">${bd}</span>
+            <span class="pin-star ${isPinned('unit', e.unit.id) ? 'on' : ''}" data-pin-unit="${e.unit.id}" role="button" tabindex="0" aria-pressed="true" title="우선순위 해제">★</span>
+          </a>`;
+        }).join('')}
+      </div>
+      ${subs.length ? `<div class="fc-subs"><span class="fc-subs-lb">고정한 분야</span>${subs.map((s) => `<a class="fc-sub" href="#/s/${s.id}">${s.icon} ${esc(s.name)}<span class="pin-star sm on" data-pin-sub="${s.id}" role="button" tabindex="0" aria-pressed="true" title="우선순위 해제">★</span></a>`).join('')}</div>` : ''}
+    </section>`;
+  }
+
   function renderHome() {
     const st = overallStat();
     const last = state.data.last;
@@ -828,10 +980,12 @@
     const recReady = !!(rec && rec.entry.unit.ready);
 
     return `
+      ${flowGuide()}
+      ${focusCard()}
       <section class="hero">
         <div class="hero-eyebrow">${greet} · ${todayStr()}</div>
         <h1>17개 분야, ${st.total}단원.<br>전공을 처음부터 다시, 논문이 읽히는 데까지.</h1>
-        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 클피에게 물어보세요.</p>
+        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 단원 화면의 <b>💬 클로드·제미나이 선생님 방</b>으로 바로 들어가 물어보고, 공부하며 든 생각은 오른쪽 <b>📝 내 공부 메모</b>에 남기면 매일 밤 클피가 옵시디언에 정리합니다.</p>
       </section>
 
       <div class="home-cards">
@@ -859,9 +1013,7 @@
         </div>
       </div>
 
-      ${ieltsHomeCard()}
-
-      ${claudeHomeCard()}
+      ${aiRoomsCard()}
 
       <div class="hero-stats">
         <div><b>${st.ready}</b>열린 단원</div>
@@ -874,8 +1026,10 @@
       <div class="subjects">
         ${window.STUDY.subjects.map((s) => {
           const ss = subjectStat(s.id);
+          const pin = isPinned('subject', s.id);
           return `<button type="button" class="subject-card" data-subject="${s.id}" style="--sub:${s.color}">
-            <div class="sc-head"><span class="sc-ico">${s.icon}</span><span class="sc-name">${esc(s.name)}</span></div>
+            <div class="sc-head"><span class="sc-ico">${s.icon}</span><span class="sc-name">${esc(s.name)}</span>
+              <span class="pin-star sm ${pin ? 'on' : ''}" data-pin-sub="${s.id}" role="button" tabindex="0" aria-pressed="${pin ? 'true' : 'false'}" title="${pin ? '우선순위 해제' : '우선순위로 고정'}">${pin ? '★' : '☆'}</span></div>
             <div class="sc-desc">${esc(s.desc)}</div>
             <div class="bar sub"><i style="width:${ss.pct}%;--sub:${s.color}"></i></div>
             <div class="sc-foot"><span>${ss.all}단원 · 열림 ${ss.ready}</span>${ss.ready ? `<span class="tag-ready">${ss.done}/${ss.ready} 완료</span>` : '<span class="tag soon">준비 중</span>'}</div>
@@ -928,11 +1082,15 @@
     const s = window.STUDY.subjects.find((x) => x.id === subjectId);
     if (!s) return renderHome();
     const ss = subjectStat(s.id);
+    const pin = isPinned('subject', s.id);
+    const isEng = s.id === 'eng';
     return `
       <section class="subj-hero" style="--sub:${s.color}">
-        <div class="sh-top"><span class="sh-ico">${s.icon}</span><h1>${esc(s.name)}</h1></div>
+        <div class="sh-top"><span class="sh-ico">${s.icon}</span><h1>${esc(s.name)}</h1>
+          <button type="button" class="btn btn-sm pin-big ${pin ? 'on' : ''}" data-pin-sub="${s.id}" aria-pressed="${pin ? 'true' : 'false'}">${pin ? '★ 우선순위 해제' : '☆ 우선순위 고정'}</button>
+        </div>
         <p>${esc(s.desc)}</p>
-        ${claudeRoom(s.id) ? `<a class="btn btn-primary subj-claude" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 질문하기 ↗</a>` : ''}
+        ${isEng ? englishRoomsBlock() : (claudeRoom(s.id) ? `<a class="btn btn-primary subj-claude" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 질문하기 ↗</a>` : '')}
         <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
           <div class="bar" style="flex:1;--sub:${s.color}"><i style="width:${ss.pct}%;background:${s.color}"></i></div>
           <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">${ss.all}단원 · 완료 ${ss.done}/${ss.ready}</span>
@@ -945,6 +1103,7 @@
             <div class="unit-rows">
               ${g.units.map((u) => {
                 const p = prog(u.id);
+                const up = isPinned('unit', u.id);
                 return `<button type="button" class="unit-row ${u.ready ? '' : 'planned'}" data-unit="${u.id}" style="--sub:${s.color}">
                   <div class="ur-main">
                     <div class="ur-title">${esc(u.title)} <span class="tag lv-${esc(u.level)}">${esc(u.level)}</span>
@@ -952,6 +1111,7 @@
                     <div class="ur-desc">${esc(u.desc)}</div>
                   </div>
                   <div class="ur-right">
+                    <span class="pin-star ${up ? 'on' : ''}" data-pin-unit="${u.id}" role="button" tabindex="0" aria-pressed="${up ? 'true' : 'false'}" title="${up ? '우선순위 해제' : '우선순위로 고정'}">${up ? '★' : '☆'}</span>
                     ${u.ready ? `<div class="ring" style="--p:${p.done || (p.best && unitTotal(u.id) ? Math.round(p.best / unitTotal(u.id) * 100) : 0)}"><span>${p.done ? '✓' : (p.best || 0) + '/' + unitTotal(u.id)}</span></div>` : ''}
                     <span style="color:var(--faint)">›</span>
                   </div>
@@ -981,6 +1141,24 @@
     state.vizCleanup = [];
   }
 
+  function quizRoomBtn(unitId) {
+    const e = unitEntry(unitId);
+    if (!e) return '';
+    if (e.subject.id === 'eng') return `<a class="btn btn-sm btn-primary" href="#/ielts">💬 제미나이 IELTS 방에서 오답 질문 →</a>`;
+    const r = claudeRoom(e.subject.id);
+    if (!r) return '';
+    return `<a class="btn btn-sm btn-primary" href="${r.url}" target="_blank" rel="noopener">💬 클로드 공부방에서 오답 질문 ↗</a>`;
+  }
+
+  function unitRoomBtns(subject) {
+    if (subject.id === 'eng') {
+      return `<span class="uh-rooms"><span class="uh-rooms-lb">💬 제미나이 IELTS 공부방</span>${ielRoomLinks('all', true)}<a class="btn btn-sm btn-primary" href="#/ielts">🇦🇺 IELTS 탭 →</a></span>`;
+    }
+    const r = claudeRoom(subject.id);
+    if (!r) return '';
+    return `<a class="btn btn-sm btn-primary" id="btn-claude-room" href="${r.url}" target="_blank" rel="noopener">💬 ${esc(subject.name)} 클로드 공부방에서 바로 질문 ↗</a>`;
+  }
+
   async function renderUnit(unitId, tab) {
     const entry = unitEntry(unitId);
     if (!entry) return renderHome();
@@ -999,16 +1177,13 @@
           <h2>${esc(unit.title)}</h2>
           <p>${esc(unit.desc)}</p>
           <div class="soon-actions">
-            ${claudeRoom(s.id) ? `<a class="btn btn-primary" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 먼저 물어보기 ↗</a>` : ''}
-            <button type="button" class="btn" id="btn-request">이 단원 개설 요청 (클피에게)</button>
-            <button type="button" class="btn" id="btn-request-copy">요청 프롬프트 복사</button>
+            ${s.id === 'eng' ? englishRoomsBlock(true) : (claudeRoom(s.id) ? `<a class="btn btn-primary" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 먼저 물어보기 ↗</a>` : '')}
+            <button type="button" class="btn pin-big" data-pin-unit="${unit.id}">${isPinned('unit', unit.id) ? '★ 우선순위 해제' : '☆ 우선순위 고정'}</button>
+            <button type="button" class="btn" id="btn-request">🔧 이 단원 개설 요청 남기기 (클피에게)</button>
           </div>
         </div>`;
       $('#btn-request').addEventListener('click', () => {
         requestUnit(entry, unit);
-      });
-      $('#btn-request-copy').addEventListener('click', () => {
-        copyText(reqPrompt(entry, unit), '개설 요청 프롬프트를 복사했어요');
       });
       renderRail();
       return;
@@ -1034,8 +1209,8 @@
         <h1>${esc(unit.title)}</h1>
         <p class="uh-sub">${esc(unit.desc)}</p>
         <div class="uh-foot">
-          ${claudeRoom(entry.subject.id) ? `<a class="btn btn-sm btn-primary" id="btn-claude-room" href="${claudeRoom(entry.subject.id).url}" target="_blank" rel="noopener">💬 클로드 공부방 바로 열기 ↗</a>` : ''}
-          <button type="button" class="btn btn-sm" id="btn-ai">🤖 AI 선생님께 질문 복사</button>
+          ${unitRoomBtns(entry.subject)}
+          <button type="button" class="btn btn-sm pin-big ${isPinned('unit', unitId) ? 'on' : ''}" data-pin-unit="${unitId}" aria-pressed="${isPinned('unit', unitId) ? 'true' : 'false'}">${isPinned('unit', unitId) ? '★ 우선순위 해제' : '☆ 우선순위 고정'}</button>
           <button type="button" class="btn btn-sm" id="btn-export">⬇️ 옵시디언(.md) 내보내기</button>
           <button type="button" class="btn btn-sm" id="btn-done">${p.done ? '↩︎ 완료 취소' : '✅ 학습 완료 표시'}</button>
           <span class="uh-progress" id="uh-progress"></span>
@@ -1061,7 +1236,6 @@
     };
     setProgressLine();
 
-    $('#btn-ai').addEventListener('click', () => copyText(aiPrompt(unit, entry, md), 'AI 질문을 복사했어요 — 클로드나 클피에게 붙여넣으세요'));
     $('#btn-export').addEventListener('click', () => exportUnit(unit, entry, md));
     $('#btn-done').addEventListener('click', () => {
       const pp = progW(unitId);
@@ -1333,7 +1507,7 @@
         <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
           <button type="button" class="btn btn-sm" id="quiz-reset">처음부터 다시 풀기</button>
           <button type="button" class="btn btn-sm" id="quiz-review">오늘의 복습 보기</button>
-          <button type="button" class="btn btn-sm btn-primary" id="quiz-ask">틀린 문제로 AI 질문 복사</button>
+          ${quizRoomBtn(unitId)}
         </div>
       </div>`;
 
@@ -1360,7 +1534,6 @@
       toast('처음부터 다시 풀 수 있습니다');
     });
     $('#quiz-review', body).addEventListener('click', () => { location.hash = '#/review'; });
-    $('#quiz-ask', body).addEventListener('click', () => copyText(aiPrompt(unit, unitEntry(unitId), state.unitMd[unitId], true), '틀린 문제가 담긴 질문을 복사했어요'));
   }
 
   function renderCode(body, md, unitId, unit) {
@@ -1408,52 +1581,13 @@
   }
 
   /* ── 질문 · 내보내기 ─────────────────────────────────── */
-  function aiPrompt(unit, entry, md, wrongOnly) {
-    const meta = window.STUDY_UNITS[unit.id] || {};
-    const p = prog(unit.id);
-    const wrongs = wrongFor(unit.id);
-    const slide = state.tab === 'slides' && md && md.slides[state.slide] ? md.slides[state.slide].title : '';
-    const lines = [];
-    lines.push('선생님, sechan-study 공부 중에 막혔습니다.');
-    lines.push(`분야: ${entry.subject.name} / 단원: ${unit.title} (${unit.level})`);
-    if (slide) lines.push(`지금 보고 있는 슬라이드: ${slide}`);
-    if (wrongs.length) {
-      lines.push('내가 틀린 문제:');
-      wrongs.slice(0, 6).forEach((w) => lines.push(`- ${w.q}\n  내 답: ${w.chosenText} / 정답: ${w.answerText}`));
-    }
-    if (meta.objectives) lines.push('이 단원의 목표: ' + meta.objectives.slice(0, 3).join(' / '));
-    lines.push('');
-    lines.push('질문: (여기에 질문을 적어 주세요)');
-    lines.push('');
-    lines.push('요청: ① 중학생도 이해할 비유로 한 번 ② 수식·정의로 한 번 ③ 내가 틀린 지점을 콕 집어서 ④ 확인 문제 2개. 한국어로.');
-    return lines.join('\n');
-  }
-
-  function reqPrompt(entry, unit) {
-    return [
-      `sechan-study 단원 개설 요청`,
-      `분야: ${entry.subject.name} (${entry.subject.id})`,
-      `그룹: ${entry.group.name}`,
-      `단원: ${unit.title} [${unit.level}]`,
-      `설명: ${unit.desc}`,
-      ``,
-      `요청: 위 단원을 커리큘럼에 맞춰 집필해 주세요. 필요한 것:`,
-      `1) 슬라이드 8~12장 (정의 → 직관 → 수식 → 실무 함정 → 논문 연결)`,
-      `2) 인터랙티브 시각화 1~2개 (슬라이더로 조작 가능한 것)`,
-      `3) 문제 8~10개 (객관식, 즉시 채점 + 해설, 계산 문제 포함)`,
-      `4) Python 코드 예제 중심 (로보틱스·임베디드 맥락에서만 C++)`,
-      `5) 참고 논문·교재 링크`,
-      `형식은 기존 content/units/*.md 와 data/units.js 구조를 따르고, 저장소는 zlaakfh/sechan-study 입니다.`
-    ].join('\n');
-  }
-
   function requestUnit(entry, unit) {
-    const text = `[단원 개설 요청] ${entry.subject.name} · ${unit.title} (${unit.level}) — ${unit.desc}`;
+    const text = `[🔧 앱 요청] 단원 개설 — ${entry.subject.name} · ${unit.title} (${unit.level}) — ${unit.desc}`;
     state.data.memo = state.data.memo || [];
-    state.data.memo.push({ who: 'me', text, at: nowISO() });
+    state.data.memo.push({ who: 'me', text, at: nowISO(), tag: 'req' });
     commit();
     setRailTab('memo');
-    toast('개설 요청을 클피에게 남겼어요');
+    toast('개설 요청을 남겼어요 — 클피가 클로드에게 전달합니다');
   }
 
   function stripMd(md) {
@@ -1761,34 +1895,45 @@
     return CLAUDE_ROOMS[subjectId] || null;
   }
 
-  function claudeHomeCard() {
-    const subs = window.STUDY.subjects.filter((s) => CLAUDE_ROOMS[s.id]);
-    return `<section class="claude-home">
-        <div class="ch-head">
-          <span class="ch-label">💬 클로드 공부방 · 분야별 1:1 튜터 ${subs.length}곳</span>
-          <span class="ch-sub">누르면 새 탭에서 그 분야 채팅방이 열립니다</span>
+  /* ── 내 AI 선생님 방: 영어=제미나이 3곳 / 전공·코딩=클로드 16곳 ── */
+  function englishRoomsBlock(compact) {
+    return `<div class="eng-rooms ${compact ? 'sm' : ''}">
+        <div class="eng-gt">🌏 영어는 <b>제미나이 IELTS 공부방 3곳</b>에서 공부합니다</div>
+        <div class="ih-rooms">${ielRoomLinks('all', true)}</div>
+        <div class="eng-foot">
+          <a class="btn btn-sm btn-primary" href="#/ielts">🇦🇺 IELTS 탭 열기 →</a>
+          <span class="ar-note">오답·첨삭·어휘 기록은 IELTS 탭에 쌓입니다.</span>
         </div>
-        <div class="ch-grid">
-          ${subs.map((s) => `<a class="ch-item" href="${CLAUDE_ROOMS[s.id].url}" target="_blank" rel="noopener" style="--sub:${s.color}"><span class="ch-ico">${s.icon}</span><span class="ch-name">${esc(s.name)}</span><span class="ch-go">↗</span></a>`).join('')}
-        </div>
-        <p class="ch-note">각 방은 클로드에 만들어 둔 전용 채팅방입니다. 기초부터 일상 예시로 설명하고, 답 끝에 이해도 체크를 붙입니다. 영어(IELTS)는 위 🇦🇺 카드의 제미나이 방 3곳을 쓰세요.</p>
-      </section>`;
+      </div>`;
   }
 
-  function ieltsHomeCard() {
+  function aiRoomsCard() {
     const d = ielData();
     const st = ielStats('all');
     const t = todayStr();
     const fresh = d.items.filter((it) => ielDay(it.at) === t).length;
-    const title = st.open ? `오늘 볼 IELTS ${st.open}개` : (st.total ? '오늘 볼 IELTS 없음 · 모두 복습 완료' : '아직 동기화된 기록 없음');
-    return `<section class="ielts-home">
-        <a class="ih-main" href="#/ielts">
-          <span class="ih-label">🇦🇺 IELTS 영어 · 제미나이 공부방</span>
-          <span class="ih-title">${title}</span>
-          <span class="ih-sub">오늘 새로 ${fresh} · 오답 ${st.wrong} · 첨삭 ${st.correction} · 어휘 ${st.vocab}${d.updatedAt ? ' · 동기화 ' + esc(ielWhen(d.updatedAt)) : ''}</span>
-        </a>
-        <a class="ih-go" href="#/ielts">IELTS 열기 →</a>
-        <div class="ih-rooms">${ielRoomLinks('all', true)}</div>
+    const title = st.open ? `오늘 볼 IELTS ${st.open}개` : (st.total ? '오늘 볼 IELTS 없음 · 모두 복습 완료' : '아직 동기화된 IELTS 기록 없음');
+    const subs = window.STUDY.subjects.filter((s) => CLAUDE_ROOMS[s.id]);
+    return `<section class="ai-rooms">
+        <div class="ar-head">
+          <span class="ar-label">💬 내 AI 선생님 방</span>
+          <span class="ar-sub">공부 질문은 여기서! 영어는 <b>제미나이 3곳</b>, 전공·코딩은 <b>클로드 ${subs.length}곳</b></span>
+        </div>
+        <div class="ar-grp">
+          <div class="ar-gt"><span class="ar-no">①</span> 🇦🇺 영어 · IELTS <span class="ar-tag gem">제미나이 3곳</span></div>
+          <div class="ih-rooms">${ielRoomLinks('all', true)}</div>
+          <div class="ar-foot">
+            <a class="ar-open" href="#/ielts">🇦🇺 IELTS 탭 열기 →</a>
+            <span class="ar-note">${title} · 오늘 새 기록 ${fresh} · 오답 ${st.wrong} · 첨삭 ${st.correction} · 어휘 ${st.vocab}${d.updatedAt ? ' · 동기화 ' + esc(ielWhen(d.updatedAt)) : ''}</span>
+          </div>
+        </div>
+        <div class="ar-grp">
+          <div class="ar-gt"><span class="ar-no">②</span> 🎓 전공·코딩 <span class="ar-tag cl">클로드 ${subs.length}곳</span></div>
+          <div class="ch-grid">
+            ${subs.map((s) => `<a class="ch-item" href="${CLAUDE_ROOMS[s.id].url}" target="_blank" rel="noopener" style="--sub:${s.color}"><span class="ch-ico">${s.icon}</span><span class="ch-name">${esc(s.name)}</span><span class="ch-go">↗</span></a>`).join('')}
+          </div>
+          <p class="ar-note">각 방은 클로드에 만들어 둔 분야별 1:1 튜터 채팅방입니다. 기초부터 일상 예시로 설명하고, 답 끝에 이해도 체크를 붙입니다.</p>
+        </div>
       </section>`;
   }
 
@@ -2181,6 +2326,37 @@
       $('#scrim').hidden = true;
     }
     document.addEventListener('click', (e) => {
+      // ⭐ 우선순위 별표 (다른 클릭보다 먼저 잡아 이동을 막는다)
+      const pinUnit = e.target.closest('[data-pin-unit]');
+      if (pinUnit) { e.preventDefault(); e.stopPropagation(); togglePin('unit', pinUnit.dataset.pinUnit); return; }
+      const pinSub = e.target.closest('[data-pin-sub]');
+      if (pinSub) { e.preventDefault(); e.stopPropagation(); togglePin('subject', pinSub.dataset.pinSub); return; }
+      // 📖 내 공부 흄 가이드 접기/펼치기
+      const guide = e.target.closest('[data-guide]');
+      if (guide) {
+        const sec = $('#flow-guide');
+        if (sec) {
+          const closed = sec.classList.toggle('closed');
+          try { localStorage.setItem('study-guide', closed ? 'closed' : 'open'); } catch (err) { }
+          const tg = $('.fg-tog', sec);
+          if (tg) tg.textContent = closed ? '4단계 보기 ▸' : '접기 ▴';
+          guide.setAttribute('aria-expanded', closed ? 'false' : 'true');
+        }
+        return;
+      }
+      // 📝 메모 태그 토긇
+      const tagBtn = e.target.closest('[data-memo-tag]');
+      if (tagBtn) {
+        state.memoTag = tagBtn.dataset.memoTag === 'req' ? 'req' : 'note';
+        $$('.tag-btn').forEach((b) => b.classList.toggle('on', b.dataset.memoTag === state.memoTag));
+        const ta = $('#memo-input');
+        if (ta) ta.placeholder = state.memoTag === 'req'
+          ? '예: 이 단원 추가해 줘 / 시각화를 이렇게 바꿔 줘 (클피가 클로드에게 전달)'
+          : '예: 오늘 배운 것 한 줄 정리, 헷갈린 부분, 나중에 다시 볼 것';
+        const hint = $('#memo-hint');
+        if (hint) hint.textContent = state.memoTag === 'req' ? '앱 요청 · 클피가 클로드에게 전달' : '공부 메모 · 밤 11:30 옵시디언에 저장';
+        return;
+      }
       const subj = e.target.closest('[data-subject]');
       if (subj) {
         const id = subj.dataset.subject;
@@ -2224,32 +2400,21 @@
       }
     });
 
-    // 메모 전송 (위임)
+    // 메모·앱 요청 남기기 (위임)
     document.addEventListener('submit', (e) => {
       if (e.target.id !== 'memo-form') return;
       e.preventDefault();
       const input = $('#memo-input');
       const text = input.value.trim();
       if (!text) return;
+      const tag = state.memoTag === 'req' ? 'req' : 'note';
       state.data.memo = state.data.memo || [];
-      state.data.memo.push({ who: 'me', text, at: nowISO() });
+      state.data.memo.push({ who: 'me', text, at: nowISO(), tag });
       state.data.memo = state.data.memo.slice(-400);
       input.value = '';
       commit();
       renderRail();
-      toast('클피에게 보냈어요');
-    });
-    document.addEventListener('click', (e) => {
-      const ask = e.target.closest('#btn-ask-copy');
-      if (ask) {
-        const unitId = state.unitId;
-        if (!unitId || !window.STUDY_UNITS[unitId]) { toast('단원을 먼저 열어 주세요'); return; }
-        const entry = window.STUDY.index[unitId];
-        const typed = ($('#memo-input') || {}).value || '';
-        let prompt = aiPrompt(entry.unit, entry, state.unitMd[unitId], false);
-        if (typed.trim()) prompt = prompt.replace('질문: (여기에 질문을 적어 주세요)', '질문: ' + typed.trim());
-        copyText(prompt, '질문 프롬프트를 복사했어요');
-      }
+      toast(tag === 'req' ? '🔧 앱 요청을 남겼어요 — 클피가 클로드에게 전달합니다' : '📝 공부 메모를 남겼어요 — 밤 11:30 옵시디언에 정리');
     });
 
     document.addEventListener('keydown', (e) => {
