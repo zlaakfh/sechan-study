@@ -744,3 +744,70 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
   .subj-hero .pin-big{margin-left:0}
   .tag-btn{font-size:11px}
 }
+
+/* ── 2026-12-05 4차: 📝 메모장(17개 분야 트리) · 🔧 앱 요청 탭 분리 ── */
+/* 메모장 탭이 켜지면 오른쪽 패널을 필기하기 좋은 폭으로 넓힌다 */
+@media (min-width:1021px){
+  .layout.rail-wide{grid-template-columns:250px minmax(0,1fr) 452px}
+}
+@media (min-width:1021px) and (max-width:1180px){
+  .layout.rail-wide{grid-template-columns:222px minmax(0,1fr) 400px}
+}
+.rail-tabs button .rt-n{font-size:9.5px;color:var(--faint);margin-left:2px;font-weight:600}
+.rail-tabs button.on .rt-n{color:var(--accent-ink)}
+
+.rail-pane.note-pane{display:flex;flex-direction:column;height:min(72vh,660px)}
+.note-head{padding:9px 11px 9px 13px}
+.note-head .rph-sub{font-weight:500;color:var(--faint);font-size:10px;letter-spacing:0;margin-left:2px}
+.np-jump{margin-left:auto;border:1px solid var(--line-strong);background:var(--panel);color:var(--accent-ink);font-size:10.5px;font-weight:700;padding:4px 8px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.np-jump:hover{background:var(--accent-soft);border-color:var(--accent)}
+.np-jump.off{color:var(--faint);border-color:var(--line);cursor:default}
+.note-body{display:flex;flex:1;min-height:0}
+.note-tree{flex:0 0 44%;max-width:198px;min-width:0;overflow:auto;border-right:1px solid var(--line);padding:6px 5px 10px;background:var(--panel-2);overscroll-behavior:contain}
+.note-editor{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:9px 11px 9px}
+.ne-title{font-size:12.5px;font-weight:700;color:var(--ink);letter-spacing:-.01em;line-height:1.4;overflow-wrap:anywhere}
+.ne-path{font-size:10px;color:var(--faint);line-height:1.45}
+.ne-path em{font-style:normal;color:var(--muted)}
+.ne-area{flex:1;min-height:190px;width:100%;resize:none;border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13px;line-height:1.8;color:var(--ink);background:var(--panel);tab-size:2}
+.ne-area:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.ne-area::placeholder{color:var(--faint);line-height:1.7}
+.ne-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9.5px;color:var(--faint)}
+.ne-state{font-weight:700}
+.ne-state.saved{color:var(--ok)}
+.ne-state.saving{color:var(--warn)}
+.ne-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ne-open{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--accent-ink);background:var(--accent-soft);border:1px solid transparent;border-radius:7px;padding:3px 8px;text-decoration:none;cursor:pointer}
+.ne-open:hover{text-decoration:none;border-color:var(--accent)}
+
+.nt-branch{margin-bottom:1px}
+.nt-sub{display:flex;align-items:center;gap:5px;width:100%;border:0;background:transparent;color:var(--ink-2);font-size:12px;font-weight:600;padding:4px 5px;border-radius:7px;cursor:pointer;text-align:left;line-height:1.35}
+.nt-sub:hover{background:var(--panel)}
+.nt-sub.on{background:var(--accent-soft);color:var(--accent-ink)}
+.nt-caret{width:8px;font-size:9px;color:var(--faint);flex:0 0 auto;text-align:center}
+.nt-ico{width:14px;text-align:center;font-size:11.5px;flex:0 0 auto}
+.nt-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-cnt{font-size:9px;color:var(--faint);flex:0 0 auto}
+.nt-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:0 0 auto;margin-top:4px}
+.nt-children{padding:0 0 4px 6px;margin-left:8px;border-left:1px solid var(--line)}
+.nt-node{display:flex;align-items:flex-start;gap:5px;width:100%;border:0;background:transparent;padding:4px 5px;border-radius:6px;font-size:11.5px;color:var(--ink-2);text-align:left;line-height:1.45;cursor:pointer}
+.nt-node:hover{background:var(--panel)}
+.nt-node.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.nt-node>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.nt-bul{font-size:9px;color:var(--faint);flex:0 0 auto;margin-top:1px}
+.nt-group{font-size:9px;color:var(--faint);font-weight:700;margin:6px 4px 1px;letter-spacing:.03em;text-transform:uppercase}
+.nt-none{font-size:10px;color:var(--faint);padding:3px 5px;line-height:1.5}
+
+@media (max-width:1020px){
+  .rail-pane.note-pane{height:auto}
+  .note-body{flex-direction:column}
+  .note-tree{flex:0 0 auto;width:auto;max-width:none;max-height:210px;border-right:0;border-bottom:1px solid var(--line)}
+  .ne-area{min-height:320px}
+}
+@media (max-width:760px){
+  .ne-area{min-height:300px;font-size:14px;line-height:1.8}
+  .rail-tabs button{font-size:11.5px;padding:7px 3px}
+}
+@media (max-width:400px){
+  .rail-tabs button{font-size:11px;padding:7px 2px}
+  .rail-tabs button .rt-n{display:none}
+}
