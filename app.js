@@ -861,6 +861,8 @@
 
       ${ieltsHomeCard()}
 
+      ${claudeHomeCard()}
+
       <div class="hero-stats">
         <div><b>${st.ready}</b>열린 단원</div>
         <div><b>${st.done}</b>완료</div>
@@ -930,6 +932,7 @@
       <section class="subj-hero" style="--sub:${s.color}">
         <div class="sh-top"><span class="sh-ico">${s.icon}</span><h1>${esc(s.name)}</h1></div>
         <p>${esc(s.desc)}</p>
+        ${claudeRoom(s.id) ? `<a class="btn btn-primary subj-claude" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 질문하기 ↗</a>` : ''}
         <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
           <div class="bar" style="flex:1;--sub:${s.color}"><i style="width:${ss.pct}%;background:${s.color}"></i></div>
           <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">${ss.all}단원 · 완료 ${ss.done}/${ss.ready}</span>
@@ -996,7 +999,8 @@
           <h2>${esc(unit.title)}</h2>
           <p>${esc(unit.desc)}</p>
           <div class="soon-actions">
-            <button type="button" class="btn btn-primary" id="btn-request">이 단원 개설 요청 (클피에게)</button>
+            ${claudeRoom(s.id) ? `<a class="btn btn-primary" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 먼저 물어보기 ↗</a>` : ''}
+            <button type="button" class="btn" id="btn-request">이 단원 개설 요청 (클피에게)</button>
             <button type="button" class="btn" id="btn-request-copy">요청 프롬프트 복사</button>
           </div>
         </div>`;
@@ -1030,6 +1034,7 @@
         <h1>${esc(unit.title)}</h1>
         <p class="uh-sub">${esc(unit.desc)}</p>
         <div class="uh-foot">
+          ${claudeRoom(entry.subject.id) ? `<a class="btn btn-sm btn-primary" id="btn-claude-room" href="${claudeRoom(entry.subject.id).url}" target="_blank" rel="noopener">💬 클로드 공부방 바로 열기 ↗</a>` : ''}
           <button type="button" class="btn btn-sm" id="btn-ai">🤖 AI 선생님께 질문 복사</button>
           <button type="button" class="btn btn-sm" id="btn-export">⬇️ 옵시디언(.md) 내보내기</button>
           <button type="button" class="btn btn-sm" id="btn-done">${p.done ? '↩︎ 완료 취소' : '✅ 학습 완료 표시'}</button>
@@ -1730,6 +1735,44 @@
       return `<a class="iel-room ${on ? 'on' : ''} ${small ? 'sm' : ''}" href="${esc(r.url)}" target="_blank" rel="noopener">` +
         `<span class="iel-room-no">${'①②③④⑤⑥'[i] || '·'}</span><span>${esc(r.title)}</span><span class="iel-room-go">↗</span></a>`;
     }).join('');
+  }
+
+  /* ── 클로드 분야별 공부방 (claude.ai 1:1 튜터 채팅방 16곳) ──── */
+  const CLAUDE_ROOMS = {
+    math: { title: '∫ 수학 기초', url: 'https://claude.ai/chat/0975cf4e-4021-480e-a4b4-577a25a3960e' },
+    ai: { title: '🧠 AI 원론', url: 'https://claude.ai/chat/19a2a36b-2d5c-4f04-a14e-d7045433c9a1' },
+    cv3d: { title: '🖼️ 비전·3D', url: 'https://claude.ai/chat/3593210d-1381-47b5-9e2d-f4e79f6e00fb' },
+    robot: { title: '🤖 로봇 공학', url: 'https://claude.ai/chat/4bb1df1d-5c8f-4c6f-9a25-965a8d7d94ac' },
+    ee: { title: '⚡ 전자·전기', url: 'https://claude.ai/chat/f1c2b9d0-1414-45d3-b16a-33d54ff01abd' },
+    mech: { title: '⚙️ 기계 공학', url: 'https://claude.ai/chat/53beee88-56c5-4317-8c17-ed5a7ac0f3f5' },
+    hw: { title: '🔌 임베디드', url: 'https://claude.ai/chat/b70a346b-263d-4174-8f9a-13ebd984121a' },
+    cs: { title: '💻 소프트웨어·CS', url: 'https://claude.ai/chat/c2c14d6d-9a49-4ef9-93ed-221f08db2fa1' },
+    code: { title: '⌨️ 코딩 실습', url: 'https://claude.ai/chat/bf51e868-9261-4781-bcad-a7e2df909cb5' },
+    civic: { title: '🏛️ 시민 교양', url: 'https://claude.ai/chat/e1f59f00-a4fe-4ad0-8e39-ed8787a4e225' },
+    mle: { title: '🗄️ ML·데이터', url: 'https://claude.ai/chat/32aa37da-a0db-4445-9dfb-fd2ee4ea25a7' },
+    au: { title: '🦘 호주 교양', url: 'https://claude.ai/chat/eec9815f-5dde-4b58-92c4-77cb763de6af' },
+    econ: { title: '📈 경제·금융', url: 'https://claude.ai/chat/d90750ac-fea9-4a70-ae00-0dbe560c4947' },
+    sys: { title: '🛡️ 시스템·안전', url: 'https://claude.ai/chat/85535035-4898-4704-9078-d2c0b4a5d2bc' },
+    prod: { title: '🚀 1인 제품', url: 'https://claude.ai/chat/5241b4ed-288f-479a-ab4a-44209dfa7a72' },
+    sci: { title: '🔭 과학사', url: 'https://claude.ai/chat/f87678d9-742d-4a57-a009-0f0f4e641b47' }
+  };
+
+  function claudeRoom(subjectId) {
+    return CLAUDE_ROOMS[subjectId] || null;
+  }
+
+  function claudeHomeCard() {
+    const subs = window.STUDY.subjects.filter((s) => CLAUDE_ROOMS[s.id]);
+    return `<section class="claude-home">
+        <div class="ch-head">
+          <span class="ch-label">💬 클로드 공부방 · 분야별 1:1 튜터 ${subs.length}곳</span>
+          <span class="ch-sub">누르면 새 탭에서 그 분야 채팅방이 열립니다</span>
+        </div>
+        <div class="ch-grid">
+          ${subs.map((s) => `<a class="ch-item" href="${CLAUDE_ROOMS[s.id].url}" target="_blank" rel="noopener" style="--sub:${s.color}"><span class="ch-ico">${s.icon}</span><span class="ch-name">${esc(s.name)}</span><span class="ch-go">↗</span></a>`).join('')}
+        </div>
+        <p class="ch-note">각 방은 클로드에 만들어 둔 전용 채팅방입니다. 기초부터 일상 예시로 설명하고, 답 끝에 이해도 체크를 붙입니다. 영어(IELTS)는 위 🇦🇺 카드의 제미나이 방 3곳을 쓰세요.</p>
+      </section>`;
   }
 
   function ieltsHomeCard() {

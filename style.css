@@ -606,3 +606,18 @@ input[type="range"]::-moz-range-thumb{width:14px;height:14px;border:2px solid va
 @media (max-width:420px){
   .ielts-btn span{display:none}
 }
+
+/* ── 클로드 분야별 공부방 ─────────────────────────────── */
+.claude-home{margin:14px 0 4px;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #d97757;border-radius:var(--radius);box-shadow:var(--shadow)}
+.ch-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:10px}
+.ch-label{font-size:13.5px;font-weight:700;color:var(--ink)}
+.ch-sub{font-size:11.5px;color:var(--muted)}
+.ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}
+.ch-item{display:flex;align-items:center;gap:7px;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--ink-2);font-size:12.5px;font-weight:600;text-decoration:none;transition:border-color .15s,background .15s,color .15s}
+.ch-item:hover{border-color:#d97757;background:var(--panel);color:var(--ink)}
+.ch-ico{font-size:14px;line-height:1;flex:0 0 auto}
+.ch-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-go{color:var(--faint);font-size:11px;flex:0 0 auto}
+.ch-note{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted)}
+.subj-claude{margin:12px 0 0}
+@media (max-width:640px){.ch-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}.claude-home{padding:14px}}
