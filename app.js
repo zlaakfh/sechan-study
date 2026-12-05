@@ -2006,7 +2006,7 @@
           return `<div class="iel-sum">
             <div class="iel-sum-head"><span>${a.icon} ${esc(a.label)}</span><span class="iel-sum-en">${a.en}</span></div>
             <div class="iel-sum-nums">오답 <b>${s.wrong}</b> · 교정 <b>${s.correction}</b> · 어휘 <b>${s.vocab}</b> · 피드백 <b>${s.feedback}</b></div>
-            <button type="button" class="btn btn-sm" data-iel-ask="${a.key}">🤖 AI 선생님에게 물어보기</button>
+            ${ielAreaRoomBtn(a)}
           </div>`;
         }).join('')}
       </div>
@@ -2032,10 +2032,6 @@
       </table></div>` : `<div class="card pad empty-note">이 영역에는 아직 어휘가 없습니다.</div>`}`}`;
 
     const main = $('#main');
-    $$('[data-iel-ask]', main).forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.ielAsk;
-      copyText(ieltsPrompt(k), `${ielAreaMeta(k).label} 연습 프롬프트를 복사했어요 — 제미나이 공부방이나 클로드에 붙여넣으세요`);
-    }));
     $('#iel-export', main).addEventListener('click', () => exportIelts(area));
     const list = $('#iel-items', main);
     if (list) list.addEventListener('click', (e) => {
@@ -2056,33 +2052,11 @@
     renderTree(); renderOverall(); renderRail();
   }
 
-  function ieltsPrompt(area) {
-    const a = ielAreaMeta(area);
-    const d = ielData();
-    const open = d.items.filter((it) => it.area === area && !it.done).sort(ielByNewest).slice(0, 6);
-    const words = d.vocab.filter((v) => v.area === area).sort(ielByNewest).slice(0, 12);
-    const lines = [];
-    lines.push(`You are my IELTS ${a.en} coach. I am preparing for IELTS to migrate to Australia (sechan-study).`);
-    lines.push('Talk to me in English. Use Korean only for short explanations of my mistakes.');
-    if (open.length) {
-      lines.push('');
-      lines.push('My recent mistakes and corrections (not reviewed yet):');
-      open.forEach((it) => {
-        if (it.kind === 'wrong') lines.push(`- [wrong] ${ielCut(it.q, 160)} | my answer: ${ielCut(it.mine, 80)} | correct: ${ielCut(it.correct, 80)}`);
-        else if (it.kind === 'correction') lines.push(`- [correction] ${ielCut(it.mine, 160)} → ${ielCut(it.correct, 160)}${it.explain ? ' (' + ielCut(it.explain, 120) + ')' : ''}`);
-        else lines.push(`- [${it.kind}] ${ielCut((it.title ? it.title + ': ' : '') + (it.explain || it.q), 200)}`);
-      });
-    }
-    if (words.length) {
-      lines.push('');
-      lines.push('Vocabulary I am learning: ' + words.map((v) => `${v.word}${v.meaning ? ' (' + ielCut(v.meaning, 30) + ')' : ''}`).join(', '));
-    }
-    lines.push('');
-    lines.push('Task:');
-    (IELTS_TASKS[area] || []).forEach((t) => lines.push(t));
-    lines.push('');
-    lines.push('질문: (여기에 질문을 적어 주세요)');
-    return lines.join('\n');
+  function ielAreaRoomBtn(a) {
+    const rooms = ielRooms();
+    const r = rooms.find((x) => ielRoomAreas(x).includes(a.key)) || rooms[0];
+    if (!r) return '';
+    return `<a class="btn btn-sm" href="${esc(r.url)}" target="_blank" rel="noopener">💬 ${esc(r.title)} 공부방 열기 ↗</a>`;
   }
 
   function exportIelts(area) {
