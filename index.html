@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="sechan study">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 
@@ -53,12 +53,13 @@
   <div class="layout">
     <aside class="sidebar" id="sidebar" aria-label="17개 분야 트리">
       <div class="sidebar-head">
-        <span>17개 분야 로드맵</span>
+        <span>내 공부방</span>
         <button type="button" class="icon-btn only-mobile" id="btn-sidebar-close" aria-label="닫기">✕</button>
       </div>
       <div class="pins" id="pins"></div>
       <div class="overall" id="overall"></div>
-      <nav class="tree" id="tree"></nav>
+      <button type="button" class="tree-toggle" id="btn-tree" aria-controls="tree" aria-expanded="false">▸ 전체 커리큘럼 · 17개 분야 <span>257단원</span></button>
+      <nav class="tree" id="tree" hidden></nav>
       <p class="sidebar-foot">열린 단원 <b id="ready-count">0</b> / 전체 <b id="unit-count">0</b>단원<br>진도는 폰·노트북에 자동 저장</p>
     </aside>
 
@@ -73,10 +74,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" defer></script>
-<script src="config.js?v=22"></script>
-<script src="data/curriculum.js?v=22"></script>
-<script src="data/units.js?v=22"></script>
-<script src="viz.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="data/curriculum.js?v=23"></script>
+<script src="data/units.js?v=23"></script>
+<script src="viz.js?v=23"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

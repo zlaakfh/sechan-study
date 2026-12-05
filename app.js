@@ -45,7 +45,9 @@
     unlocked: false,
     facts: null,
     plan: null,
-    recIndex: 0
+    recIndex: 0,
+    curriculumOpen: false,  // 홈 아래 257단원 로드맵 — 기본 접힘
+    treeOpen: false         // 사이드바 전체 커리큘럼 트리 — 기본 접힘
   };
 
   /* ── 유틸 ───────────────────────────────────────────── */
@@ -748,6 +750,16 @@
         </div>`;
     }).join('');
     renderPins();
+    syncTreeFold();
+  }
+
+  // 사이드바 전체 트리는 기본 접힘 — 홈의 3개 분야·1단원으로 시작하고, 필요할 때만 펼친다.
+  function syncTreeFold() {
+    const tree = $('#tree'), btn = $('#btn-tree');
+    if (!tree || !btn || !window.STUDY) return;
+    tree.hidden = !state.treeOpen;
+    btn.setAttribute('aria-expanded', state.treeOpen ? 'true' : 'false');
+    btn.innerHTML = (state.treeOpen ? '▾ ' : '▸ ') + '전체 커리큘럼 · ' + window.STUDY.subjects.length + '개 분야 <span>' + window.STUDY.total + '단원</span>';
   }
 
   function renderOverall() {
@@ -1297,8 +1309,12 @@
 
   /* ── 홈: 내 공부 흐름 4단계 ────────────────────── */
   function flowGuide() {
-    let closed = false;
-    try { closed = localStorage.getItem('study-guide') === 'closed'; } catch (e) { }
+    // 기본은 접힘 — 홈에서 '오늘 이어서 할 1개'가 먼저 보이게. 사용자가 펼친 적이 있으면 그 선택을 따른다.
+    let closed = true;
+    try {
+      const pref = localStorage.getItem('study-guide');
+      if (pref === 'open') closed = false;
+    } catch (e) { }
     return `<section class="flow-guide ${closed ? 'closed' : ''}" id="flow-guide">
       <button type="button" class="fg-head" data-guide="toggle" aria-expanded="${closed ? 'false' : 'true'}">
         <span class="fg-title">📖 내 공부 흐름 — 이 앱은 이렇게 씁니다</span>
@@ -1318,16 +1334,8 @@
     const units = pinnedList('unit').map((p) => unitEntry(p.id)).filter(Boolean).slice(0, 8);
     const subs = pinnedList('subject').map((p) => window.STUDY.subjects.find((s) => s.id === p.id)).filter(Boolean);
     const head = `<div class="fc-head"><span class="fc-label">⭐ 지금 집중할 공부</span><span class="fc-sub">별표한 순서대로 — 누르면 바로 열립니다</span></div>`;
-    if (!units.length && !subs.length) {
-      const rec = recommendEntry();
-      return `<section class="focus-card empty">
-        ${head}
-        <p class="fc-empty">아직 고정한 단원이 없습니다. <b>분야·단원 옆 ☆</b>를 누르면 여기 최상단에 떠서, 앱을 열자마자 바로 들어갈 수 있습니다.</p>
-        ${rec ? `<div class="fc-rec"><span>지금 추천: <b>${esc(rec.entry.unit.title)}</b> · ${esc(rec.entry.subject.name)}</span>
-          <button type="button" class="btn btn-sm" data-pin-unit="${rec.entry.unit.id}">☆ 이 단원 고정</button>
-          <a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">열기 →</a></div>` : ''}
-      </section>`;
-    }
+    // 고정한 게 없으면 카드를 띄우지 않는다 — 홈은 '오늘 이어서 1개'부터 시작(중복 추천 방지).
+    if (!units.length && !subs.length) return '';
     return `<section class="focus-card">
       ${head}
       <div class="fc-list">
@@ -1347,75 +1355,116 @@
     </section>`;
   }
 
+  /* ── 홈 (2026-12-06 v23): 오늘 이어서 1개 + 콘텐츠 있는 분야 3개 + 나머지 접힘 ── */
+  function readySubjects() {
+    return window.STUDY.subjects.map((s) => {
+      const units = [];
+      s.groups.forEach((g) => g.units.forEach((u) => { if (u.ready) units.push({ u, g }); }));
+      return { s, units, st: subjectStat(s.id) };
+    }).filter((x) => x.units.length);
+  }
+  function planWhen(item) {
+    if (!item) return '';
+    const t = todayStr();
+    const f = String(item.from || '').slice(5).replace('-', '/');
+    const to = String(item.to || '').slice(5).replace('-', '/');
+    if (t < item.from) return `${f} 시작 · ${f}~${to}`;
+    if (t > item.to) return `${f}~${to} 지난 주`;
+    return `이번 주 ${f}~${to}`;
+  }
+  function startCardHTML() {
+    // recommendEntry = 6주 계획의 이번/다음 항목부터. '다른 단원·나중에' 버튼도 그대로 동작한다.
+    const rec = recommendEntry();
+    if (!rec || !rec.entry) return '';
+    const e = rec.entry, u = e.unit;
+    const p = prog(u.id);
+    const tot = unitTotal(u.id);
+    const ready = !!u.ready;
+    const lastTab = state.data.last && state.data.last.unitId === u.id ? state.data.last.tab : 'slides';
+    const bd = p.done ? '✓ 완료' : (tot ? `${p.best || 0}/${tot} 문제` : (ready ? '아직 시작 전' : '예정'));
+    const t = todayStr();
+    const when = !rec.item ? '' : (t < rec.item.from ? '다음에 이어서 할 단원' : '오늘 이어서 할 단원');
+    return `<section class="start-card ${ready ? '' : 'planned'}">
+      <div class="sc-eyebrow"><span class="sc-badge">6주 계획</span><span>${esc(planWhen(rec.item))}</span></div>
+      <h1>${when} <span class="sc-one">1개</span></h1>
+      <div class="sc-unit">
+        <span class="sc-uico">${e.subject.icon}</span>
+        <div class="sc-ubody">
+          <b>${esc(u.title)}</b>
+          <small>${esc(e.subject.name)} · ${esc(e.group.name)} · ${esc(u.level)}${u.mins ? ` · 약 ${u.mins}분` : ''}</small>
+        </div>
+        <span class="sc-bd ${p.done ? 'done' : ''}">${bd}</span>
+      </div>
+      <div class="sc-actions">
+        <a class="btn btn-primary" href="#/u/${u.id}/${lastTab || 'slides'}">${ready ? '이어서 열기 →' : '개설 요청'}</a>
+        <button type="button" class="btn" data-rec="next">다른 단원 보기</button>
+        <button type="button" class="btn" data-rec="later">나중에</button>
+      </div>
+      <p class="sc-hint">${esc(rec.item ? rec.item.label : '')}${rec.item && rec.item.weekend ? ` · 주말: ${esc(rec.item.weekend)}` : ''}</p>
+    </section>`;
+  }
+  function readySubjectCards() {
+    const list = readySubjects();
+    if (!list.length) return '';
+    return `<div class="sec-title"><h2>지금 열려 있는 ${list.length}개 분야</h2><span>콘텐츠가 있는 곳부터 — 나머지는 아래 '전체 커리큘럼'에</span></div>
+      <div class="ready-grid">
+      ${list.map(({ s, units, st }) => `<a class="ready-subject" href="#/s/${s.id}" style="--sub:${s.color}">
+        <span class="rs-head"><span class="rs-ico">${s.icon}</span><span class="rs-name">${esc(s.name)}</span><span class="tag-ready">준비됨 ${units.length}</span></span>
+        <span class="rs-units">${units.map(({ u }) => esc(u.title)).join(' · ')}</span>
+        <span class="rs-foot"><span class="bar sub"><i style="width:${st.pct}%;--sub:${s.color}"></i></span><em>${st.done}/${st.ready} 완료</em></span>
+      </a>`).join('')}
+      </div>`;
+  }
+  function curriculumFold() {
+    const st = overallStat();
+    const open = !!state.curriculumOpen;
+    return `<section class="curriculum-fold">
+      <button type="button" class="cf-head" data-curriculum-toggle aria-expanded="${open ? 'true' : 'false'}" aria-controls="curriculum-body">
+        <span><b>전체 커리큘럼 보기</b><small>17개 분야 · ${st.total}단원 — 지금은 접어 둡니다</small></span>
+        <em>${open ? '접기 ▴' : '펼치기 ▾'}</em>
+      </button>
+      <div class="cf-body" id="curriculum-body" ${open ? '' : 'hidden'}>
+        <p class="cf-hint">분야를 고르면 단원 목록이 열립니다. 콘텐츠가 없는 단원은 '예정'으로 표시되고, 단원 화면에서 개설을 요청할 수 있어요.</p>
+        <div class="subjects">
+          ${window.STUDY.subjects.map((s) => {
+            const ss = subjectStat(s.id);
+            const pin = isPinned('subject', s.id);
+            return `<button type="button" class="subject-card" data-subject="${s.id}" style="--sub:${s.color}">
+              <div class="sc-head"><span class="sc-ico">${s.icon}</span><span class="sc-name">${esc(s.name)}</span>
+                <span class="pin-star sm ${pin ? 'on' : ''}" data-pin-sub="${s.id}" role="button" tabindex="0" aria-pressed="${pin ? 'true' : 'false'}" title="${pin ? '우선순위 해제' : '우선순위로 고정'}">${pin ? '★' : '☆'}</span></div>
+              <div class="sc-desc">${esc(s.desc)}</div>
+              <div class="bar sub"><i style="width:${ss.pct}%;--sub:${s.color}"></i></div>
+              <div class="sc-foot"><span>${ss.all}단원 · 열림 ${ss.ready}</span>${ss.ready ? `<span class="tag-ready">${ss.done}/${ss.ready} 완료</span>` : '<span class="tag soon">준비 중</span>'}</div>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>
+    </section>`;
+  }
   function renderHome() {
     const st = overallStat();
-    const last = state.data.last;
-    const lastEntry = last ? unitEntry(last.unitId) : null;
     const hour = new Date().getHours();
     const greet = hour < 5 ? '새벽 공부' : hour < 12 ? '아침 공부' : hour < 18 ? '오후 공부' : '저녁 공부';
     const recentWrong = wrongFor().slice(0, 3);
     const due = dueReviewList();
-    const rec = recommendEntry();
-    const recDeferred = rec ? (state.data.deferred || {})[rec.entry.unit.id] : null;
-    const recReady = !!(rec && rec.entry.unit.ready);
 
     return `
       ${flowGuide()}
       ${focusCard()}
-      <section class="hero">
-        <div class="hero-eyebrow">${greet} · ${todayStr()}</div>
-        <h1>17개 분야, ${st.total}단원.<br>전공을 처음부터 다시, 논문이 읽히는 데까지.</h1>
-        <p>수학 기초(0번)부터 AI·비전3D·로봇·임베디드·시스템 안전, 그리고 법·세금·호주 생활까지. 개념 슬라이드 → 인터랙티브 시각화 → 문제집 → 코딩 실습 순서로 쌓습니다. 막히면 단원 화면의 <b>💬 클로드·제미나이 선생님 방</b>으로 바로 들어가 물어보고, 공부하며 든 생각은 오른쪽 <b>📝 메모장</b>(머리줄 📂에서 과목·단원 선택)에 단원별로 적으면 매일 밤 클피가 옵시디언에 정리하고, 앱에 바랐던 것은 <b>🔧 앱 요청</b> 탭에 남깁니다. 틀린 문제는 <b>오답</b> 탭에서 지금 보는 분야 것부터 모아 봅니다.</p>
-      </section>
+      <div class="home-lead"><span class="hero-eyebrow">${greet} · ${todayStr()}</span><span>열린 ${st.ready}단원 · 완료 ${st.done} · 오답 ${wrongFor().length}</span></div>
+      ${startCardHTML()}
+      ${readySubjectCards()}
 
-      <div class="home-cards">
-        <a class="hcard hcard-continue" href="${lastEntry ? `#/u/${lastEntry.unit.id}/${(last && last.tab) || 'slides'}` : '#/u/cv-3d-transform/slides'}">
-          <span class="hc-label">이어서 학습</span>
-          <span class="hc-title">${lastEntry ? esc(lastEntry.unit.title) : '3D 좌표변환과 카메라 투영'}</span>
-          <span class="hc-sub">${lastEntry ? `${esc(lastEntry.subject.icon)} ${esc(lastEntry.subject.name)} · ${esc(lastEntry.group.name)}` : '첫 단원부터 시작'}</span>
-          <span class="hc-go">열기 →</span>
+      <div class="home-quick">
+        <a class="quick-row ${due.length ? 'has-due' : ''}" href="#/review">
+          <span class="qr-ico">🔁</span>
+          <span class="qr-body"><b>오늘의 복습 ${due.length ? due.length + '문항' : '없음'}</b><small>${due.length ? 'Leitner 1·3·7·16·35일 · 가장 오래된 것부터' : '틀린 문제가 생기면 자동으로 여기 쌓입니다'}</small></span>
+          <span class="qr-go">${due.length ? '시작 →' : '규칙 →'}</span>
         </a>
-        <a class="hcard hcard-review ${due.length ? 'has-due' : ''}" href="#/review">
-          <span class="hc-label">오늘의 복습</span>
-          <span class="hc-title">${due.length ? `${due.length}문항` : '없음'}</span>
-          <span class="hc-sub">${due.length ? `Leitner 1·3·7·16·35일 · 가장 오래된 것부터` : '틀린 문제가 생기면 자동으로 여기 쌓입니다'}</span>
-          <span class="hc-go">${due.length ? '복습 시작 →' : '규칙 보기 →'}</span>
-        </a>
-        <div class="hcard hcard-rec">
-          <span class="hc-label">오늘의 추천 1개</span>
-          <span class="hc-title">${rec ? esc(rec.entry.unit.title) : '추천할 단원이 없습니다'}</span>
-          <span class="hc-sub">${rec ? `${esc(rec.entry.subject.icon)} ${esc(rec.entry.subject.name)} · ${esc(rec.entry.unit.level)}${recReady ? '' : ' · 예정'}${rec.item ? ' · ' + esc(rec.item.label) : ''}${recDeferred ? ' · 나중에로 미룸' : ''}` : ''}</span>
-          <div class="hc-actions">
-            ${rec ? `<a class="btn btn-sm btn-primary" href="#/u/${rec.entry.unit.id}/slides">${recReady ? '바로 시작' : '개설 요청'}</a>` : ''}
-            <button type="button" class="btn btn-sm" data-rec="next">다른 거 보기</button>
-            ${rec ? `<button type="button" class="btn btn-sm" data-rec="later">나중에</button>` : ''}
-          </div>
-        </div>
       </div>
 
       ${aiRoomsCard()}
-
-      <div class="hero-stats">
-        <div><b>${st.ready}</b>열린 단원</div>
-        <div><b>${st.done}</b>완료</div>
-        <div><b>${wrongFor().length}</b>오답</div>
-        <div><b>${Object.keys(state.data.review || {}).length}</b>복습 카드</div>
-      </div>
-
-      <div class="sec-title"><h2>분야별 로드맵</h2><span>전체 ${st.total}단원 · 열린 단원 ${st.ready}개</span></div>
-      <div class="subjects">
-        ${window.STUDY.subjects.map((s) => {
-          const ss = subjectStat(s.id);
-          const pin = isPinned('subject', s.id);
-          return `<button type="button" class="subject-card" data-subject="${s.id}" style="--sub:${s.color}">
-            <div class="sc-head"><span class="sc-ico">${s.icon}</span><span class="sc-name">${esc(s.name)}</span>
-              <span class="pin-star sm ${pin ? 'on' : ''}" data-pin-sub="${s.id}" role="button" tabindex="0" aria-pressed="${pin ? 'true' : 'false'}" title="${pin ? '우선순위 해제' : '우선순위로 고정'}">${pin ? '★' : '☆'}</span></div>
-            <div class="sc-desc">${esc(s.desc)}</div>
-            <div class="bar sub"><i style="width:${ss.pct}%;--sub:${s.color}"></i></div>
-            <div class="sc-foot"><span>${ss.all}단원 · 열림 ${ss.ready}</span>${ss.ready ? `<span class="tag-ready">${ss.done}/${ss.ready} 완료</span>` : '<span class="tag soon">준비 중</span>'}</div>
-          </button>`;
-        }).join('')}
-      </div>
+      ${curriculumFold()}
 
       ${recentWrong.length ? `<div class="sec-title"><h2>최근 오답</h2><span>틀린 문제는 자동으로 복습 카드가 됩니다</span></div>
       <div class="card pad">
@@ -2670,6 +2719,10 @@
 
   function initGlobalHandlers() {
     $('#btn-lock').addEventListener('click', showLock);
+    $('#btn-tree').addEventListener('click', () => {
+      state.treeOpen = !state.treeOpen;
+      syncTreeFold();
+    });
     $('#btn-menu').addEventListener('click', () => {
       $('#sidebar').classList.add('open');
       $('#scrim').hidden = false;
@@ -2686,7 +2739,18 @@
       if (pinUnit) { e.preventDefault(); e.stopPropagation(); togglePin('unit', pinUnit.dataset.pinUnit); return; }
       const pinSub = e.target.closest('[data-pin-sub]');
       if (pinSub) { e.preventDefault(); e.stopPropagation(); togglePin('subject', pinSub.dataset.pinSub); return; }
-      // 📖 내 공부 흄 가이드 접기/펼치기
+      // 전체 커리큘럼 접기/펼치기 — 기본 접힘
+      const cf = e.target.closest('[data-curriculum-toggle]');
+      if (cf) {
+        state.curriculumOpen = !state.curriculumOpen;
+        const body = $('#curriculum-body');
+        if (body) body.hidden = !state.curriculumOpen;
+        cf.setAttribute('aria-expanded', state.curriculumOpen ? 'true' : 'false');
+        const em = $('em', cf);
+        if (em) em.textContent = state.curriculumOpen ? '접기 ▴' : '펼치기 ▾';
+        return;
+      }
+      // 📖 내 공부 흐름 가이드 접기/펼치기
       const guide = e.target.closest('[data-guide]');
       if (guide) {
         const sec = $('#flow-guide');
