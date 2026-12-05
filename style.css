@@ -962,3 +962,10 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
   .cf-head{padding:12px 13px}
   .cf-body{padding:0 13px 13px}
 }
+
+/* 모바일: 섹션 제목이 '3개 / 분야'처럼 어색하게 쪼개지지 않게 */
+@media (max-width:760px){
+  .sec-title{flex-direction:column;align-items:flex-start;gap:2px;margin:20px 0 10px}
+  .sec-title h2{font-size:15px;line-height:1.35}
+  .sec-title span{font-size:10.5px;line-height:1.4}
+}
