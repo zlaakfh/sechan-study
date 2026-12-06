@@ -170,7 +170,7 @@ $$n\approx\frac{2\sigma^2(z_{1-\alpha/2}+z_{1-\beta})^2}{\Delta^2}$$
 > **실무 팁** — 논문을 쓰기 전에 **그림 3장을 먼저 그려 보세요**. ① 전체 궤적, ② 조건별 오차, ③ ablation. 그림이 안 나오면 실험 설계가 아직 부족합니다.
 
 <!--slide-->
-## Research Proposal — 두 쪽으로 심사위원을 설득하기
+## Research Proposal — 요약 한 장과 본문 설계
 
 제안서는 "하고 싶은 일"이 아니라 **"2년 안에 끝낼 수 있는, 검증 가능한 계획"** 입니다. 한 장 요약본과 5~10장 본문을 따로 만들어 두면 편합니다.
 
@@ -267,7 +267,7 @@ Resources: robot platform, 4D radar, LiDAR, motion capture / total station.
 
 **돈**
 
-- 호주 정부 RTP(Research Training Program) 장학금: 2026년 기준 **기본 스티펜드 AUD 34,315/년**(최대 53,608), 등록금 면제 포함. 연구 석사는 최대 2년 지원.
+- 호주 정부 RTP(Research Training Program) 장학금: 2026년 기준 **기본 스티펜드 AUD 34,315/년**(최대 53,608). 등록금 면제(tuition offset)가 함께 주어지는 경우가 많고, 연구 석사는 최대 2년 지원.
 - 대학 자체 장학금, 슈퍼바이저 프로젝트 펀드가 추가로 있습니다.
 - 생활비는 도시별로 다릅니다. 시드니·멜버른은 연 AUD 3만 이상을 잡고, 장학금만으로는 빠듯할 수 있습니다.
 
