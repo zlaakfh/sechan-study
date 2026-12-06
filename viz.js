@@ -965,8 +965,8 @@
       grid.append(wrap, right);
       el.appendChild(grid);
 
-      const st = { end: 40, noise: 0.04, prior: 0 };
-      const end = ctrl('끝벽 점 수', { min: 0, max: 100, step: 5, value: 40 });
+      const st = { end: 10, noise: 0.04, prior: 0 };
+      const end = ctrl('끝벽 점 수', { min: 0, max: 100, step: 5, value: 10 });
       const noise = ctrl('법선 잡음 (rad)', { min: 0, max: 0.25, step: 0.01, value: 0.04 });
       const prior = ctrl('진행축 prior 세기', { min: 0, max: 100, step: 5, value: 0 });
       const readout = document.createElement('div');
@@ -1073,7 +1073,7 @@
         });
 
         const kappa = s.kappa === Infinity ? '∞' : s.kappa.toFixed(2);
-        const state = s.l2 < 1e-6 ? '관측 불가 (null space)' : (s.kappa > 30 ? '매우 약함' : (s.kappa > 8 ? '부분 관측' : '충분'));
+        const state = s.l2 < 1e-6 ? '관측 불가 (null space)' : (s.kappa > 20 ? '매우 약함' : (s.kappa > 8 ? '부분 관측' : '충분'));
         readout.textContent =
           `H = [[${s.a.toFixed(1)}, ${s.b.toFixed(1)}], [${s.b.toFixed(1)}, ${s.c.toFixed(1)}]]\n` +
           `λ = (${s.l1.toFixed(1)}, ${s.l2.toFixed(1)})   κ = ${kappa}\n` +
