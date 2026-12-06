@@ -15,7 +15,7 @@
   const u = (id, title, level, desc, extra) => Object.assign({ id, title, level, desc }, extra || {});
 
   window.STUDY = {
-    version: '2026-12-05.2',
+    version: '2026-12-07.1',
 
     /* 옛 단원 id → 통합된 새 단원 id. 옛 링크·북마크가 와도 새 단원으로 보냅니다. */
     mergedInto: {
@@ -140,6 +140,11 @@
               u('ai-wm-video', '비디오 생성 월드모델', '논문', 'Genie·Dreamer·비디오 확산, 시간적 일관성, 상호작용 가능한 세계.'),
               u('ai-wm-physics', '물리·시공간 예측', '논문', '강체·유체 근사, 접촉 예측, 시뮬레이터와의 하이브리드, Sim2Real 갭.')
             ]
+          },
+          {
+            name: '연구 방법론 · 논문', units: [
+              u('ai-research-method', '연구 방법론과 논문 작성', '대학원', '연구 질문·가설, 선행연구 한계 찾기, Ablation 설계, 오차 분석, Research Proposal, 교수 컨택과 호주 MPhil 지원.', { ready: true, mins: 55 })
+            ]
           }
         ]
       },
@@ -232,6 +237,7 @@
               u('rb-slam-intro', 'SLAM 기초', '전공', '확률적 상태추정, EKF-SLAM, 그래프 SLAM, 루프 클로저.'),
               u('rb-loam', 'LiDAR SLAM (LOAM 계열)', '대학원', '특징 추출, 스캔 정합, 지도 관리, 반복 이동 로봇.'),
               u('rb-vio', 'VIO · 정밀 측위', '대학원', 'IMU 사전적분, 시각-관성 융합, GNSS 결합.'),
+              u('rb-extreme-slam', '극한 환경 멀티모달 SLAM', '대학원', 'GPS 없는 광산·터널에서 라이다·IMU·4D 레이더·휠 융합, 분진 노이즈, 터널 퇴화 감지와 대응.', { ready: true, mins: 55 }),
               u('rb-map', '지도 표현 (TSDF · 점유격자 · Occupancy)', '전공', '복셀 해상도, 서명거리장 융합, 점유 예측, 내비게이션용 코스트맵.'),
               u('rb-plan', '경로계획 (A* · RRT · OMPL)', '전공', '격자/샘플링 기법, 운동학 제약, 동적 장애물.'),
               u('rb-mpc', 'MPC · WBC', '대학원', '예측 지평, 제약 최적화, 전신 제어와 접촉 힘 분배.'),

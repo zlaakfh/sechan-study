@@ -140,6 +140,158 @@
       ]
     },
 
+    'ai-research-method': {
+      id: 'ai-research-method',
+      objectives: [
+        'FINER 기준으로 연구 질문을 평가하고, 조건·비교·지표가 들어간 가설로 바꾼다',
+        '3-pass로 논문을 읽고 가정·데이터·지표·베이스라인의 한계를 표로 정리한다',
+        '주장-증거 지도와 공정한 ablation 표를 설계한다',
+        '시드 변동을 고려해 평균·신뢰구간·쌍체 비교로 결론을 쓴다',
+        '오차 분석 그림 3장(궤적·조건별 오차·ablation)을 설계한다',
+        '1장 Research Proposal과 8문장 교수 컨택 메일을 쓴다',
+        '호주 MPhil의 자격·RTP 장학금·지원 일정을 설명한다'
+      ],
+      viz: [
+        { key: 'variance', title: '시드 몇 개면 결론을 믿을 수 있나', desc: '실제 효과 크기와 시드 수를 바꾸며, 한 번의 비교가 반대 결론을 주는 비율과 95% 신뢰구간 폭을 확인합니다. 분산이 개선폭보다 크면 표는 결론이 아니라 표본입니다.' }
+      ],
+      refs: [
+        { title: 'Keshav, How to Read a Paper (ACM SIGCOMM CCR, 2007)', url: 'https://dl.acm.org/doi/10.1145/1273445.1273458', note: '3-pass 읽기법의 원문. 1-pass·2-pass·3-pass를 구분해 읽는 이유.' },
+        { title: 'Whitesides, Whitesides\' Group: Writing a Paper (2004)', url: 'https://onlinelibrary.wiley.com/doi/10.1002/adma.200400767', note: '그림과 개요를 먼저 잡고 쓰는 실무 조언.' },
+        { title: 'Gopen & Swan, The Science of Scientific Writing (1990)', url: 'https://www.americanscientist.org/article/the-science-of-scientific-writing', note: '독자가 아는 정보에서 새 정보로 이어가는 문장 구조.' },
+        { title: 'Dodge et al., Show Your Work: Improved Reporting of Experimental Results (EMNLP 2019)', url: 'https://arxiv.org/abs/1909.03004', note: '예산을 맞춘 비교와 expected validation performance.' },
+        { title: 'Bouthillier et al., Accounting for Variance in Machine Learning Benchmarks (MLSys 2021)', url: 'https://proceedings.mlsys.org/paper_files/paper/2021/file/0184b0cd3cfb185989f858a1d9f5c1eb-Paper.pdf', note: '시드·데이터 분할·하이퍼파라미터 변동과 P(A>B) 기준.' },
+        { title: 'Pineau et al., Improving Reproducibility in ML Research (JMLR 2021)', url: 'https://jmlr.org/papers/v22/20-303.html', note: 'NeurIPS 재현성 체크리스트의 근거.' },
+        { title: 'Henderson et al., Deep Reinforcement Learning That Matters (AAAI 2018)', url: 'https://arxiv.org/abs/1709.06560', note: '시드·코드베이스가 결과를 얼마나 바꾸는지 보여 준 사례.' },
+        { title: 'Australian Government, Research Training Program (RTP)', url: 'https://www.education.gov.au/research-block-grants/research-training-program', note: '2026년 기본 스티펜드 AUD 34,315, 연구 석사 최대 2년 지원.' },
+        { title: 'Macquarie University, Master of Philosophy', url: 'https://www.mq.edu.au/research/phd-and-research-degrees/explore-research-degrees/master-of-philosophy', note: '2년 과정, 논문 최대 5만 단어, 입학 요건 예시.' },
+        { title: 'ANU, Postgraduate research application', url: 'https://study.anu.edu.au/apply/postgraduate-research', note: '슈퍼바이저 확보 우선, 제안서·추천인 요건.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: '논문을 이루는 세 요소로 가장 알맞은 것은?',
+          options: ['주장 · 증거 · 재현', '서론 · 방법 · 결론', '데이터 · 코드 · 그림', '질문 · 답 · 인용'],
+          answer: 0,
+          explain: '주장(무엇을 새롭게 말하는가), 증거(공정한 비교와 반복), 재현(다른 사람이 다시 할 수 있는 기록)이 논문의 뼈대입니다. 서론·방법·결론은 형식이고, 데이터·코드는 증거의 수단입니다.'
+        },
+        {
+          id: 'q2', level: '기초',
+          q: 'FINER 기준의 F가 뜻하는 것은?',
+          options: ['Feasible (실현 가능)', 'Famous (유명한)', 'Fast (빠른)', 'Formal (형식적인)'],
+          answer: 0,
+          explain: 'Feasible·Interesting·Novel·Ethical·Relevant. 2년 안에 있는 장비와 데이터로 끝낼 수 있는지가 첫 관문입니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: '좋은 연구 질문의 형식으로 가장 알맞은 것은?',
+          options: [
+            '조건·비교 대상·평가지표가 들어간 문장',
+            '관심 분야를 넓게 소개하는 문장',
+            '최신 기술의 이름을 나열한 문장',
+            '결론을 미리 정해 둔 문장'
+          ],
+          answer: 0,
+          explain: '"조건 X에서 방법 A가 기준 B보다 지표 M을 얼마나 개선하는가"처럼 조건·비교·지표가 있어야 검증할 수 있습니다. 결론을 미리 정하면 반증 가능성이 사라집니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: '3-pass 읽기에서 1-pass(5분)에 보는 것은?',
+          options: [
+            '제목·초록·그림·결론으로 주장과 지표 파악',
+            '수식을 한 줄씩 유도',
+            '코드를 재구현',
+            '참고문헌 전체를 정독'
+          ],
+          answer: 0,
+          explain: '1-pass는 무엇을 주장하는지 지도를 그리는 단계입니다. 수식 유도와 재현은 3-pass에서 합니다.'
+        },
+        {
+          id: 'q5', level: '전공',
+          q: '갭 문장(gap statement)의 올바른 순서는?',
+          options: [
+            '기존 가정 → 그 가정이 깨지는 조건 → 우리 방법 → 검증 계획',
+            '우리 방법 → 기존 가정 → 결론 → 인용',
+            '데이터 소개 → 결과 → 방법 → 가정',
+            '관련연구 나열 → 우리 방법 → 결과'
+          ],
+          answer: 0,
+          explain: '독자가 "왜 지금 이 연구가 필요한가"를 따라가려면 가정과 실패 조건이 먼저입니다. 그다음 제안과 검증이 옵니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: 'Ablation study의 주된 목적은?',
+          options: [
+            '각 구성요소의 기여를 분리해 작동 원리를 보이기 위해',
+            '가장 높은 점수를 골라 내기 위해',
+            '파라미터 수를 줄이기 위해',
+            '데이터를 늘리기 위해'
+          ],
+          answer: 0,
+          explain: 'Ablation은 "무엇을 넣었더니 올랐다"가 아니라 "무엇이 없으면 왜 무너지는가"를 보여 주는 실험입니다. 점수 자랑이 아니라 원리 증명입니다.'
+        },
+        {
+          id: 'q7', level: '대학원',
+          q: 'Ablation에서 계산량(예산)을 맞춰야 하는 이유로 가장 정확한 것은?',
+          options: [
+            '구성요소를 빼면 연산량도 줄어, 성능 변화의 원인을 혼동하기 때문',
+            '계산량이 같아야 그래프가 예뻐지기 때문',
+            '계산량은 성능과 무관하기 때문',
+            'GPU를 아끼기 위해서'
+          ],
+          answer: 0,
+          explain: '요소 제거는 파라미터·연산·학습 시간도 바꿉니다. 예산을 맞추지 않으면 "그 요소 덕분"인지 "연산이 더 많아서"인지 구분할 수 없습니다. Dodge et al.의 예산 일치 비교가 이 문제를 다룹니다.'
+        },
+        {
+          id: 'q8', level: '대학원',
+          q: '시드 1개로 두 방법을 비교할 때의 가장 큰 위험은?',
+          options: [
+            '변동이 개선폭보다 크면 반대 결론이 나올 수 있다',
+            '항상 A가 이긴다',
+            '계산량이 두 배가 된다',
+            'p값이 자동으로 0이 된다'
+          ],
+          answer: 0,
+          explain: '시드·데이터 분할·하이퍼파라미터 변동이 논문의 개선폭과 비슷한 크기일 수 있습니다. 실제로 A가 더 좋아도 한 번의 실행에서 B가 이기는 일이 흔합니다.'
+        },
+        {
+          id: 'q9', level: '전공',
+          q: '같은 시드·같은 데이터 분할로 비교할 때 쌍체(paired) 비교가 더 민감한 이유는?',
+          options: [
+            '공통 변동을 빼고 차이만 보므로',
+            '표본 수가 자동으로 늘어나므로',
+            '분산을 무시하므로',
+            '정규분포를 가정하지 않으므로'
+          ],
+          answer: 0,
+          explain: '쌍체 차이는 시드·분할에서 오는 공통 변동을 상쇄합니다. 그래서 같은 데이터로 여러 방법을 돌렸다면 평균끼리 비교하기보다 쌍체 차이의 평균과 신뢰구간을 보는 편이 좋습니다.'
+        },
+        {
+          id: 'q10', level: '기초',
+          q: '좋은 그림의 원칙으로 가장 알맞은 것은?',
+          options: [
+            '한 장에 메시지 하나, 축·단위·불확실성을 표시',
+            '많은 정보를 한 장에 모두 넣기',
+            '평균만 표시하고 분포는 숨기기',
+            '색을 최대한 많이 쓰기'
+          ],
+          answer: 0,
+          explain: '그림은 한 가지 결론을 위해 존재합니다. 축 이름·단위, 반복의 분포나 신뢰구간, 실패 사례를 함께 보여 주어야 독자가 결론을 검증할 수 있습니다.'
+        },
+        {
+          id: 'q11', level: '전공', type: 'num',
+          q: '표준편차 0.05 m, 반복 25회일 때 평균의 표준오차(SE)는? (m)',
+          answer: 0.01, tol: 0.001, unit: 'm',
+          explain: 'SE = s/√n = 0.05/√25 = 0.05/5 = 0.01 m입니다. 95% 신뢰구간은 대략 ±1.96×SE ≈ ±0.02 m가 됩니다.'
+        },
+        {
+          id: 'q12', level: '대학원', type: 'cloze',
+          q: '실험에서는 [1] 연구로 각 구성요소의 기여를 분리하고, [2] 구간으로 반복 실행의 불확실성을 함께 보고한다.',
+          answers: [['ablation', '어블레이션'], ['신뢰', 'confidence']],
+          explain: 'Ablation은 요소별 기여를, 신뢰구간(또는 표준편차)은 반복의 불확실성을 보여 줍니다. 둘 다 있어야 "얼마나, 왜" 개선됐는지를 말할 수 있습니다.'
+        }
+      ]
+    },
+
     /* ───────────────────────────── 비전 · 3D ───────────────────────────── */
     'cv-3d-transform': {
       id: 'cv-3d-transform',
@@ -423,6 +575,155 @@
           q: '법제사법위원회는 소관위를 통과한 법률안의 [1]·[2] 심사를 합니다. (괄호에 들어갈 두 말)',
           answers: [['체계'], ['자구']],
           explain: '체계는 다른 법과 충돌하지 않는지·용어가 일관적인지, 자구는 문장 표현이 정확한지를 봅니다. 2026년 10월 개정으로 법사위는 이 범위를 벗어나 심사할 수 없습니다(국회법 제86조⑤).'
+        }
+      ]
+    },
+    /* ───────────────────────────── 로봇 공학 ───────────────────────────── */
+    'rb-extreme-slam': {
+      id: 'rb-extreme-slam',
+      objectives: [
+        '광산·터널에서 센서별 실패 모드를 조건과 함께 설명한다',
+        '점-평면 ICP의 헤시안과 조건수로 퇴화 방향을 진단한다',
+        '퇴화 방향을 IMU·휠·레이더 도플러로 보완하는 구조를 설계한다',
+        '분진 전처리와 안전 검출(재현율)의 trade-off를 설명한다',
+        '시간동기·외부보정 오차가 퇴화에서 증폭되는 이유를 안다',
+        'ablation으로 각 센서·모듈의 기여를 수치화한다'
+      ],
+      viz: [
+        { key: 'degeneracy', title: '터널 퇴화와 조건수', desc: '끝벽 점 수·법선 잡음·휠 prior를 바꾸며 점-평면 ICP 헤시안의 고유값과 조건수를 봅니다. 옆벽만 있으면 진행축 고유값이 0이 되어 해가 미끄러지고, 끝벽이나 prior가 그 방향을 묶습니다.' }
+      ],
+      refs: [
+        { title: 'Zhang, On Degeneracy of Optimization-based State Estimation Problems (ICRA 2016)', url: 'https://ieeexplore.ieee.org/document/7487276', note: '조건수와 퇴화 부분공간으로 관측 불가 방향을 판정한 고전.' },
+        { title: 'Tuna et al., X-ICP: Localizability-Aware LiDAR Registration (T-RO 2024)', url: 'https://arxiv.org/abs/2211.16335', note: '아이겐공간에서 방향별 full/partial/none 판정, 제약된 ICP.' },
+        { title: 'Forster et al., IMU Preintegration on Manifold (RSS 2015)', url: 'https://arxiv.org/abs/1512.02363', note: '사전적분과 공분산 전파의 표준 유도.' },
+        { title: 'Hu et al., FIRE-LIVWO: Failure-Immune mmWave Radar-Enhanced Odometry (2026)', url: 'https://arxiv.org/abs/2609.05325', note: '4D 레이더 도플러·휠 NHC·퇴화 감지를 광산에서 결합한 사례.' },
+        { title: 'Hu et al., DURAL: LiDAR-Inertial-UWB-Wheel Fusion for Coal Mine Robots (2026)', url: 'https://doi.org/10.1002/rob.70200', note: 'UWB 절대 기준과 휠 결합, 광산 실험 수치.' },
+        { title: 'Hao et al., Multimodal SLAM for global mapping of underground coal mines (Scientific Reports, 2025)', url: 'https://www.nature.com/articles/s41598-025-21053-y', note: '라이다-관성-휠 전방과 구형 타깃 기반 백엔드.' },
+        { title: 'Ceres Solver, Loss Functions', url: 'https://ceres-solver.org/nnls_modeling.html#lossfunction', note: 'Huber·Cauchy 등 강건 커널의 실제 정의와 사용법.' },
+        { title: 'DARPA Subterranean Challenge', url: 'https://www.darpa.mil/program/darpa-subterranean-challenge', note: '지하 터널·광산·도시 지하 환경의 대표 벤치마크.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: '긴 직선 갱도에서 GNSS 대신 지도의 절대 기준을 잡아 주는 것으로 가장 알맞은 것은?',
+          options: ['UWB 앵커·측량 타깃', '더 높은 해상도의 카메라', '더 빠른 IMU', '더 큰 배터리'],
+          answer: 0,
+          explain: '긴 갱도에는 닫을 루프가 없어 상대 오차가 계속 쌓입니다. UWB·구형 타깃·토탈스테이션 측량점이 절대 위치 제약을 제공합니다.'
+        },
+        {
+          id: 'q2', level: '전공',
+          q: '곧은 터널에서 옆벽만 보일 때 점-평면 ICP 이동 헤시안 H = Σ n nᵀ 의 rank는? (3차원)',
+          options: ['3', '2', '1', '0'],
+          answer: 1,
+          explain: '벽 법선이 단면 평면(y,z)에만 있으면 진행축 x 성분이 0이라 rank가 2가 됩니다. x 방향 고유값이 0이 되어 그 방향으로 해가 자유롭게 미끄러집니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: '조건수 κ = λmax/λmin 이 무한대에 가까워질 때의 의미로 가장 정확한 것은?',
+          options: [
+            '특정 방향의 정보가 없어 해가 그 방향으로 미끄러진다',
+            '모든 방향이 골고루 관측된다',
+            '계산이 빨라진다',
+            '측정 잡음이 0이 된다'
+          ],
+          answer: 0,
+          explain: '최소 고유값이 0에 가까우면 그 고유벡터 방향으로 비용이 평평해집니다. 최적화기는 그 방향을 결정하지 못하고 예측값 주변을 떠돌거나 미끄러집니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: '퇴화 방향에 강건 커널(Huber 등)만으로는 대응하기 어려운 이유는?',
+          options: [
+            '퇴화 방향은 잔차가 크지 않아 가중을 줄일 신호가 없기 때문',
+            '강건 커널은 계산이 너무 느리기 때문',
+            '강건 커널은 회전을 다루지 못하기 때문',
+            '퇴화에서는 잔차가 항상 무한대이기 때문'
+          ],
+          answer: 0,
+          explain: '이상치는 잔차가 커서 downweight할 수 있지만, 퇴화는 비용이 평평해 잔차가 작습니다. 그래서 헤시안 고유값으로 따로 감지하고, 관측 불가 방향의 업데이트를 제한하거나 다른 센서로 채워야 합니다.'
+        },
+        {
+          id: 'q5', level: '기초',
+          q: '분진이 라이다에 만드는 주된 문제는?',
+          options: [
+            '허공에 거짓 점이 생겨 가짜 구조가 지도에 쌓인다',
+            '라이다가 자동으로 꺼진다',
+            '거리 값이 항상 0이 된다',
+            '색 정보가 사라진다'
+          ],
+          answer: 0,
+          explain: '빔이 입자에 반사되면 실제 벽보다 가까운 곳에 점이 찍힙니다. 이것이 지도에 쌓이면 벽이 앞으로 밀리고 정합이 옆으로 끌립니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: '회전형 라이다의 deskew(모션 보정)가 필요한 이유는?',
+          options: [
+            '한 스캔 안에서도 점마다 취득 시각이 달라 이동 중 형상이 번지기 때문',
+            '점의 색을 맞추기 위해',
+            '거리 단위를 바꾸기 위해',
+            '반사율을 보정하기 위해'
+          ],
+          answer: 0,
+          explain: '회전형 라이다는 한 바퀴 도는 동안 점을 순서대로 얻습니다. IMU·오도메트리로 점을 같은 시각의 좌표계로 옮기지 않으면 빠른 주행에서 벽이 대각선으로 번집니다.'
+        },
+        {
+          id: 'q7', level: '전공',
+          q: '4D 레이더의 도플러가 터널에서 특히 유용한 이유는?',
+          options: [
+            '형상과 무관하게 시선 방향 속도를 직접 주기 때문',
+            '점이 라이다보다 촘촘하기 때문',
+            '색을 측정하기 때문',
+            '중력 방향을 알려 주기 때문'
+          ],
+          answer: 0,
+          explain: '도플러는 물체 형상이 아니라 상대 속도에 반응합니다. 매끈한 터널 벽에서도 정지 물체의 상대 속도를 측정해 진행축 속도 제약으로 쓸 수 있습니다.'
+        },
+        {
+          id: 'q8', level: '전공',
+          q: '휠 오도메트리를 자세 인자 대신 속도 인자로 넣는 이유로 가장 알맞은 것은?',
+          options: [
+            '자세로 다시 적분하면 오차가 이중으로 쌓이기 때문',
+            '속도가 항상 정확하기 때문',
+            '자세 인자는 계산이 불가능하기 때문',
+            'IMU와 충돌하기 때문'
+          ],
+          answer: 0,
+          explain: '휠 속도를 적분해 자세를 만들고 그것을 다시 인자로 넣으면 같은 오차가 두 번 들어갑니다. 속도 제약(NHC 포함)으로 넣고 IMU 사전적분과 함께 푸는 편이 안정적입니다.'
+        },
+        {
+          id: 'q9', level: '대학원',
+          q: 'Zhang(2016)과 X-ICP(2024)의 공통 아이디어로 가장 알맞은 것은?',
+          options: [
+            '헤시안을 고유분해해 관측 가능한 방향과 아닌 방향을 나누고 업데이트를 제한한다',
+            '라이다 점 수를 무조건 늘린다',
+            '카메라만 사용한다',
+            '루프 클로저를 항상 끈다'
+          ],
+          answer: 0,
+          explain: '두 방법 모두 정합 문제의 헤시안(정보행렬)을 아이겐공간에서 분석해 퇴화 방향을 판정하고, 그 방향의 업데이트를 제한하거나 다른 오도메트리에 맡깁니다.'
+        },
+        {
+          id: 'q10', level: '대학원',
+          q: '광산 SLAM에서 구형 타깃·UWB를 쓰는 이유로 가장 알맞은 것은?',
+          options: [
+            '긴 갱도에 기하학적 루프가 없어 절대 기준이 필요하기 때문',
+            '라이다를 대체하기 위해',
+            '계산 속도를 높이기 위해',
+            '분진을 제거하기 위해'
+          ],
+          answer: 0,
+          explain: '왕복하지 않는 긴 갱도에서는 루프 클로저를 기대하기 어렵습니다. 구형 타깃·UWB·측량점이 누적 오차를 끊는 절대 기준 역할을 합니다.'
+        },
+        {
+          id: 'q11', level: '전공', type: 'num',
+          q: '옆벽 300점(법선 ±y), 끝벽 100점(법선 ±x)일 때 H = Σ n nᵀ 의 조건수 κ는?',
+          answer: 3, tol: 0.05, unit: '',
+          explain: 'λx = 100, λy = 300 이므로 κ = 300/100 = 3입니다. 끝벽 점이 10개라면 κ = 30이 되어 진행축 정보가 10배 약해집니다.'
+        },
+        {
+          id: 'q12', level: '전공', type: 'cloze',
+          q: '터널에서 점-평면 ICP의 [1] 행렬 최소 고유값이 0에 가까워지면 [2] 축 방향이 관측 불가능해진다.',
+          answers: [['헤시안', '정보'], ['진행', '터널']],
+          explain: '헤시안(정보행렬)의 최소 고유값이 0에 가까우면 그 고유벡터 방향으로 비용이 평평해집니다. 곧은 터널에서는 진행축이 대표적인 관측 불가 방향입니다.'
         }
       ]
     }

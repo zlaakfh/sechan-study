@@ -948,5 +948,287 @@
     }
   };
 
+
+  /* ══════════════════════════ 8. 터널 퇴화 (SLAM) ══════════════════════════ */
+  VIZ.degeneracy = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 360);
+      canvas.dataset.ratio = '0.474';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { end: 40, noise: 0.04, prior: 0 };
+      const end = ctrl('끝벽 점 수', { min: 0, max: 100, step: 5, value: 40 });
+      const noise = ctrl('법선 잡음 (rad)', { min: 0, max: 0.25, step: 0.01, value: 0.04 });
+      const prior = ctrl('진행축 prior 세기', { min: 0, max: 100, step: 5, value: 0 });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(end.wrap, noise.wrap, prior.wrap, note, readout);
+
+      const rand = (i, seed) => {
+        const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+        return x - Math.floor(x);
+      };
+      function stats() {
+        let a = 0, b = 0, c = 0;
+        const add = (nx, ny) => { a += nx * nx; b += nx * ny; c += ny * ny; };
+        for (let i = 0; i < 150; i++) {
+          const t = (rand(i, 1) - 0.5) * 2 * st.noise;
+          add(Math.sin(t), Math.cos(t));          // +y 벽
+        }
+        for (let i = 0; i < 150; i++) {
+          const t = (rand(i, 2) - 0.5) * 2 * st.noise;
+          add(-Math.sin(t), -Math.cos(t));        // -y 벽
+        }
+        const ne = Math.round(st.end / 2);
+        for (let i = 0; i < ne; i++) {
+          const t = (rand(i, 3) - 0.5) * 2 * st.noise;
+          add(Math.cos(t), Math.sin(t));          // +x 끝벽
+          add(-Math.cos(t), -Math.sin(t));        // -x 끝벽
+        }
+        a += st.prior;                            // 진행축을 묶는 외부 정보
+        const tr = a + c, det = a * c - b * b;
+        const disc = Math.max(0, tr * tr / 4 - det);
+        const l1 = tr / 2 + Math.sqrt(disc);
+        const l2 = tr / 2 - Math.sqrt(disc);
+        return { a, b, c, l1, l2, kappa: l2 < 1e-6 ? Infinity : l1 / l2 };
+      }
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+        const x0 = 70, x1 = W - 20, yTop = 62, yBot = 236, yMid = (yTop + yBot) / 2;
+        const s = stats();
+
+        // 터널 본체
+        g.fillStyle = panelBg();
+        g.fillRect(x0, yTop, x1 - x0, yBot - yTop);
+        g.strokeStyle = line(); g.lineWidth = 1.5;
+        g.strokeRect(x0, yTop, x1 - x0, yBot - yTop);
+
+        // 옆벽 점 + 법선
+        g.fillStyle = '#0891b2';
+        for (let i = 0; i < 150; i++) {
+          const x = x0 + 12 + (i / 149) * (x1 - x0 - 30);
+          const t = (rand(i, 1) - 0.5) * 2 * st.noise;
+          [yTop, yBot].forEach((y, k) => {
+            const sign = k === 0 ? -1 : 1;
+            g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill();
+            g.strokeStyle = 'rgba(8,145,178,.55)'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(x, y); g.lineTo(x + sign * Math.sin(t) * 22, y + sign * Math.cos(t) * 22); g.stroke();
+          });
+        }
+        // 끝벽
+        if (st.end > 0) {
+          g.fillStyle = 'rgba(185,28,28,.16)';
+          g.fillRect(x1 - 6, yTop, 6, yBot - yTop);
+          g.fillStyle = '#b91c1c';
+          const ne = Math.round(st.end / 2);
+          for (let i = 0; i < ne; i++) {
+            const y = yTop + 8 + (i / Math.max(1, ne - 1)) * (yBot - yTop - 16);
+            const t = (rand(i, 3) - 0.5) * 2 * st.noise;
+            g.beginPath(); g.arc(x1 - 6, y, 3, 0, TAU); g.fill();
+            g.strokeStyle = 'rgba(185,28,28,.6)'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(x1 - 6, y); g.lineTo(x1 - 6 - Math.cos(t) * 26, y + Math.sin(t) * 26); g.stroke();
+          }
+        }
+
+        // 로봇
+        g.fillStyle = '#4f46e5'; g.beginPath(); g.arc(x0 + 60, yMid, 9, 0, TAU); g.fill();
+        g.strokeStyle = '#4f46e5'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x0 + 60, yMid); g.lineTo(x0 + 60 + 34, yMid); g.stroke();
+        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'left';
+        g.fillText('로봇', x0 + 48, yMid + 26);
+        g.fillText('진행축 x', x0 + 96, yMid - 8);
+        g.textAlign = 'center';
+        g.fillText('옆벽 (법선 ±y)', (x0 + x1) / 2, yTop - 10);
+        if (st.end > 0) g.fillText('끝벽 (법선 ±x)', x1 - 40, yBot + 18);
+
+        // 고유값 막대
+        const bx = x0, by = 286, bw = W - x0 - 40, bh = 14;
+        const vmax = Math.max(s.l1, 1);
+        const rows = [
+          { label: 'λx (진행)', v: s.a, col: '#ef4444' },
+          { label: 'λy (횡)', v: s.c, col: '#0891b2' }
+        ];
+        rows.forEach((r, i) => {
+          const y = by + i * 30;
+          g.fillStyle = muted(); g.textAlign = 'left'; g.font = '11px -apple-system';
+          g.fillText(r.label, bx, y + 11);
+          g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(bx + 72, y, bw - 72, bh);
+          g.fillStyle = r.col; g.fillRect(bx + 72, y, (bw - 72) * Math.min(1, r.v / vmax), bh);
+          g.fillStyle = ink(); g.fillText(r.v.toFixed(1), bx + 78 + (bw - 72) * Math.min(1, r.v / vmax), y + 11);
+        });
+
+        const kappa = s.kappa === Infinity ? '∞' : s.kappa.toFixed(2);
+        const state = s.l2 < 1e-6 ? '관측 불가 (null space)' : (s.kappa > 30 ? '매우 약함' : (s.kappa > 8 ? '부분 관측' : '충분'));
+        readout.textContent =
+          `H = [[${s.a.toFixed(1)}, ${s.b.toFixed(1)}], [${s.b.toFixed(1)}, ${s.c.toFixed(1)}]]\n` +
+          `λ = (${s.l1.toFixed(1)}, ${s.l2.toFixed(1)})   κ = ${kappa}\n` +
+          `진행축 판정: ${state}\n` +
+          `끝벽 점 ${st.end}개 · 법선 잡음 ${st.noise.toFixed(2)} rad · prior ${st.prior}`;
+        note.textContent = s.l2 < 1e-6
+          ? '진행축 고유값이 0입니다. 이 상태에서 ICP는 터널을 따라 얼마든지 미끄러질 수 있습니다. 끝벽 점을 늘리거나 휠·IMU·레이더로 진행축을 묶어야 합니다.'
+          : '끝벽 점이 늘수록 진행축 정보가 살아나 조건수가 내려갑니다. prior는 "다른 센서가 진행축을 얼마나 묶어 주는가"를 나타냅니다. 잡음을 키우면 같은 점 수에서도 조건수가 나빠집니다.';
+      }
+
+      const sync = () => {
+        st.end = parseFloat(end.input.value);
+        st.noise = parseFloat(noise.input.value);
+        st.prior = parseFloat(prior.input.value);
+        end.b.textContent = st.end + '개';
+        noise.b.textContent = st.noise.toFixed(2);
+        prior.b.textContent = String(st.prior);
+        draw();
+      };
+      [end, noise, prior].forEach((c) => c.input.addEventListener('input', sync));
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
+  /* ══════════════════════════ 9. 시드 변동 (연구 방법) ══════════════════════════ */
+  VIZ.variance = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 360);
+      canvas.dataset.ratio = '0.474';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { delta: 0.02, n: 5 };
+      const delta = ctrl('실제 효과 크기 Δ (m)', { min: 0, max: 0.08, step: 0.005, value: 0.02 });
+      const nseed = ctrl('시드 수 n', { min: 1, max: 30, step: 1, value: 5 });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(delta.wrap, nseed.wrap, note, readout);
+
+      const SD = 0.05, MA = 0.30;
+      const gaussFactory = (seed) => {
+        let s = seed % 4294967296;
+        const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+        return () => {
+          const u = Math.max(rnd(), 1e-9), v = rnd();
+          return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+        };
+      };
+
+      function simulate() {
+        const g = gaussFactory(20261207);
+        let wrong = 0;
+        const TRIALS = 200;
+        const mA = MA, mB = MA + st.delta;
+        for (let t = 0; t < TRIALS; t++) {
+          let sa = 0, sb = 0;
+          for (let i = 0; i < st.n; i++) { sa += mA + g() * SD; sb += mB + g() * SD; }
+          if (sb / st.n < sa / st.n) wrong++;     // B가 더 좋게(낮게) 나온 경우
+        }
+        return wrong / TRIALS;
+      }
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        const x0 = 56, x1 = W - 20, y0 = 40, y1 = 250;
+        const lo = 0.12, hi = 0.62;
+        const X = (v) => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+        const pdf = (v, m) => Math.exp(-0.5 * ((v - m) / SD) ** 2);
+        const Y = (p) => y1 - p * (y1 - y0);
+
+        // 축
+        g.strokeStyle = line(); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x0, y1); g.lineTo(x1, y1); g.stroke();
+        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'center';
+        for (let v = 0.15; v <= 0.61; v += 0.05) {
+          g.strokeStyle = 'rgba(0,0,0,.08)';
+          g.beginPath(); g.moveTo(X(v), y0); g.lineTo(X(v), y1); g.stroke();
+          g.fillText(v.toFixed(2), X(v), y1 + 16);
+        }
+        g.fillText('ATE (m) — 낮을수록 좋음', (x0 + x1) / 2, y1 + 34);
+
+        const curves = [
+          { m: MA, col: '#4f46e5', label: 'A (실제로 더 좋음)' },
+          { m: MA + st.delta, col: '#ef4444', label: 'B' }
+        ];
+        curves.forEach((c) => {
+          g.strokeStyle = c.col; g.lineWidth = 2.2; g.beginPath();
+          for (let px = x0; px <= x1; px += 2) {
+            const v = lo + (px - x0) / (x1 - x0) * (hi - lo);
+            const yy = Y(pdf(v, c.m));
+            if (px === x0) g.moveTo(px, yy); else g.lineTo(px, yy);
+          }
+          g.stroke();
+          g.setLineDash([4, 4]); g.lineWidth = 1;
+          g.beginPath(); g.moveTo(X(c.m), y1); g.lineTo(X(c.m), Y(1)); g.stroke();
+          g.setLineDash([]);
+          g.fillStyle = c.col; g.textAlign = 'left';
+          g.fillText(c.label, X(c.m) + 4, Y(1) + 12);
+        });
+
+        // 한 번의 실험(n개 시드) 표본
+        const g2 = gaussFactory(777);
+        let sa = 0, sb = 0;
+        for (let i = 0; i < st.n; i++) {
+          const a = MA + g2() * SD, b = MA + st.delta + g2() * SD;
+          sa += a; sb += b;
+          g.fillStyle = 'rgba(79,70,229,.55)'; g.beginPath(); g.arc(X(a), 282, 3, 0, TAU); g.fill();
+          g.fillStyle = 'rgba(239,68,68,.55)'; g.beginPath(); g.arc(X(b), 300, 3, 0, TAU); g.fill();
+        }
+        g.fillStyle = muted(); g.textAlign = 'left'; g.font = '11px -apple-system';
+        g.fillText('한 번의 실험 표본 (A 위 · B 아래)', x0, 324);
+
+        const wrong = simulate();
+        const ci = 1.96 * SD * Math.sqrt(2 / st.n);
+        readout.textContent =
+          `Δ = ${st.delta.toFixed(3)} m (A가 B보다 ${st.delta.toFixed(3)} m 좋음)\n` +
+          `n = ${st.n} 시드 · 95% CI 폭 ≈ ±${ci.toFixed(3)} m\n` +
+          `200회 모의실험에서 B가 이긴 비율: ${(wrong * 100).toFixed(0)}%\n` +
+          `평균 A ${(sa / st.n).toFixed(3)} · B ${(sb / st.n).toFixed(3)} (이번 표본)`;
+        note.textContent = ci > st.delta
+          ? '신뢰구간 폭이 실제 효과 크기보다 큽니다. 이 상태에서는 시드 몇 개의 평균으로 우열을 말하기 어렵고, 반복을 늘리거나 더 강한 효과를 만들어야 합니다.'
+          : '신뢰구간 폭이 효과 크기보다 작아졌습니다. 그래도 한 번의 실험 표본은 흔들리므로, 평균·분포·반복 수를 함께 보고하세요.';
+      }
+
+      const sync = () => {
+        st.delta = parseFloat(delta.input.value);
+        st.n = parseInt(nseed.input.value, 10);
+        delta.b.textContent = st.delta.toFixed(3);
+        nseed.b.textContent = st.n + '개';
+        draw();
+      };
+      [delta, nseed].forEach((c) => c.input.addEventListener('input', sync));
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
   window.VIZ = VIZ;
 })();
