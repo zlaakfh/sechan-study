@@ -1268,13 +1268,13 @@
       const project = (p) => [FX * p[0] / p[2] + CX, FY * p[1] / p[2] + CY];
       function apply(p) {
         const a = st.yaw * Math.PI / 180, b = st.pitch * Math.PI / 180;
-        // Rz(yaw) · Ry(pitch)
+        // 카메라 관례: yaw = y축 둘레(좌우), pitch = x축 둘레(상하)
         let x = p[0], y = p[1], z = p[2];
-        let x1 = Math.cos(b) * x + Math.sin(b) * z;
-        let z1 = -Math.sin(b) * x + Math.cos(b) * z;
-        let x2 = Math.cos(a) * x1 - Math.sin(a) * y;
-        let y2 = Math.sin(a) * x1 + Math.cos(a) * y;
-        return [x2 + st.tx / 100, y2, z1];
+        const x1 = Math.cos(a) * x + Math.sin(a) * z;
+        const z1 = -Math.sin(a) * x + Math.cos(a) * z;
+        const y2 = Math.cos(b) * y - Math.sin(b) * z1;
+        const z2 = Math.sin(b) * y + Math.cos(b) * z1;
+        return [x1 + st.tx / 100, y2, z2];
       }
 
       function draw() {
