@@ -46,7 +46,7 @@
     facts: null,
     plan: null,
     recIndex: 0,
-    curriculumOpen: false,  // 홈 아래 250단원 로드맵 — 기본 접힘
+    curriculumOpen: false,  // 홈 아래 255단원 로드맵 — 기본 접힘
     treeOpen: false         // 사이드바 전체 커리큘럼 트리 — 기본 접힘
   };
 

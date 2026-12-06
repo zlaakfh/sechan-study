@@ -1232,5 +1232,391 @@
     }
   };
 
+  /* ══════════════════════ 10. 외부보정 오차 (센서) ══════════════════════ */
+  VIZ.extrinsic = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 360);
+      canvas.dataset.ratio = '0.474';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { yaw: 1.5, pitch: -1.0, tx: 8 };
+      const yaw = ctrl('요 오차 (도)', { min: -3, max: 3, step: 0.1, value: 1.5 });
+      const pitch = ctrl('피치 오차 (도)', { min: -3, max: 3, step: 0.1, value: -1.0 });
+      const tx = ctrl('x 이동 오차 (cm)', { min: -20, max: 20, step: 1, value: 8 });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(yaw.wrap, pitch.wrap, tx.wrap, note, readout);
+
+      // 장면 점: 3 m 팔레트, 9 m 선반 (라이다 좌표계)
+      const near = [], far = [];
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) near.push([-0.75 + 0.25 * i, -0.55 + 0.22 * j, 3.0]);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) far.push([1.5 + 0.35 * i, -0.8 + 0.4 * j, 9.0]);
+      const pts = near.concat(far);
+
+      const FX = 520, CX = 380, FY = 520, CY = 180;
+      const project = (p) => [FX * p[0] / p[2] + CX, FY * p[1] / p[2] + CY];
+      function apply(p) {
+        const a = st.yaw * Math.PI / 180, b = st.pitch * Math.PI / 180;
+        // Rz(yaw) · Ry(pitch)
+        let x = p[0], y = p[1], z = p[2];
+        let x1 = Math.cos(b) * x + Math.sin(b) * z;
+        let z1 = -Math.sin(b) * x + Math.cos(b) * z;
+        let x2 = Math.cos(a) * x1 - Math.sin(a) * y;
+        let y2 = Math.sin(a) * x1 + Math.cos(a) * y;
+        return [x2 + st.tx / 100, y2, z1];
+      }
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        g.fillStyle = panelBg();
+        g.fillRect(12, 24, W - 24, H - 58);
+        g.strokeStyle = line(); g.lineWidth = 1;
+        g.strokeRect(12, 24, W - 24, H - 58);
+        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'left';
+        g.fillText('카메라 영상 (라이다 점을 투영)', 18, 18);
+
+        let en = 0, ef = 0;
+        pts.forEach((p, k) => {
+          const a = project(p);
+          const b = project(apply(p));
+          const isNear = k < near.length;
+          g.strokeStyle = isNear ? 'rgba(8,145,178,.55)' : 'rgba(124,58,237,.55)';
+          g.lineWidth = 1;
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+          g.fillStyle = 'rgba(113,118,127,.55)';
+          g.beginPath(); g.arc(a[0], a[1], 1.6, 0, TAU); g.fill();
+          g.fillStyle = isNear ? '#0891b2' : '#7c3aed';
+          g.beginPath();
+          g.moveTo(b[0] - 3, b[1]); g.lineTo(b[0] + 3, b[1]);
+          g.moveTo(b[0], b[1] - 3); g.lineTo(b[0], b[1] + 3);
+          g.strokeStyle = g.fillStyle; g.stroke();
+          const e2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+          if (isNear) en += e2; else ef += e2;
+        });
+        const rn = Math.sqrt(en / near.length), rf = Math.sqrt(ef / far.length);
+
+        g.fillStyle = '#0891b2'; g.textAlign = 'left'; g.font = 'bold 12px -apple-system';
+        g.fillText('● 3 m 팔레트', 24, H - 18);
+        g.fillStyle = '#7c3aed';
+        g.fillText('● 9 m 선반', 130, H - 18);
+        g.fillStyle = muted(); g.font = '12px -apple-system';
+        g.fillText('회색 = 참값, 십자 = 보정값으로 투영', 240, H - 18);
+
+        readout.textContent =
+          `3 m 재투영 RMS: ${rn.toFixed(1)} px\n` +
+          `9 m 재투영 RMS: ${rf.toFixed(1)} px\n` +
+          `요 ${st.yaw.toFixed(1)}도 → 10 m에서 ${(1000 * Math.tan(Math.abs(st.yaw) * Math.PI / 180)).toFixed(1)} cm\n` +
+          `이동 ${st.tx} cm`;
+        note.textContent = rn > rf * 1.4
+          ? '가까운 곳이 더 어긋납니다. 이동(병진) 오차가 지배적일 때의 패턴입니다. 영상에서는 f·t/z 이므로 가까울수록 커집니다.'
+          : (rf > rn * 1.2
+            ? '먼 곳이 더 어긋납니다. 회전 오차가 지배적일 때의 패턴입니다. 각도는 같아도 거리(m)에서의 어긋남은 거리에 비례합니다.'
+            : '두 거리의 오차가 비슷합니다. 회전과 이동이 섞여 있거나 둘 다 작습니다.');
+      }
+
+      const sync = () => {
+        st.yaw = parseFloat(yaw.input.value);
+        st.pitch = parseFloat(pitch.input.value);
+        st.tx = parseFloat(tx.input.value);
+        yaw.b.textContent = st.yaw.toFixed(1) + '도';
+        pitch.b.textContent = st.pitch.toFixed(1) + '도';
+        tx.b.textContent = st.tx + ' cm';
+        draw();
+      };
+      [yaw, pitch, tx].forEach((c) => c.input.addEventListener('input', sync));
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
+  /* ══════════════════════ 11. 매처 비교 (AI SLAM) ══════════════════════ */
+  VIZ.learnmatch = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 360);
+      canvas.dataset.ratio = '0.474';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { rot: 30, noise: 0.15, learned: true };
+      const rot = ctrl('시점 회전 (도)', { min: 0, max: 90, step: 1, value: 30 });
+      const noise = ctrl('조명·잡음', { min: 0, max: 0.5, step: 0.01, value: 0.15 });
+      const chips = chipRow(['고전 ORB형', '학습형'], 1, (i) => { st.learned = i === 1; draw(); });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(rot.wrap, noise.wrap, chips, note, readout);
+
+      // 고정된 랜드마크: 패널 안의 위치와 텍스처 방향
+      let s = 91;
+      const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      const N = 34, BINS = 8;
+      const lm = [];
+      for (let i = 0; i < N; i++) {
+        const r = 35 + rnd() * 95, a = rnd() * TAU;
+        lm.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, phi: rnd() * TAU });
+      }
+      const gauss = (seed) => {
+        let t = seed;
+        return () => {
+          t = (t * 1103515245 + 12345) % 2147483648;
+          const u = Math.max(t / 2147483648, 1e-9);
+          t = (t * 1103515245 + 12345) % 2147483648;
+          return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * (t / 2147483648));
+        };
+      };
+
+      const desc = (phi, rotOffset, noiseLevel, seed) => {
+        const gn = gauss(seed);
+        const v = [];
+        for (let b = 0; b < BINS; b++) {
+          let d = Math.abs(b - ((phi + rotOffset) % TAU) / (TAU / BINS));
+          d = Math.min(d, BINS - d);
+          let val = Math.exp(-0.5 * (d / 0.9) ** 2);
+          val += gn() * noiseLevel;
+          v.push(Math.max(0, val));
+        }
+        const n = Math.sqrt(v.reduce((s2, x) => s2 + x * x, 0)) || 1;
+        return v.map((x) => x / n);
+      };
+      const l2 = (a, b) => Math.sqrt(a.reduce((s2, x, i) => s2 + (x - b[i]) ** 2, 0));
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        const th = st.rot * Math.PI / 180;
+        const ca = (r) => [190 + r.x, 180 + r.y];
+        const cb = (r) => [570 + r.x * Math.cos(th) - r.y * Math.sin(th), 180 + r.x * Math.sin(th) + r.y * Math.cos(th)];
+
+        // 두 패널
+        [190, 570].forEach((cx) => {
+          g.fillStyle = panelBg();
+          g.beginPath(); g.arc(cx, 180, 140, 0, TAU); g.fill();
+          g.strokeStyle = line(); g.stroke();
+        });
+        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'center';
+        g.fillText('영상 A', 190, 32);
+        g.fillText('영상 B (회전)', 570, 32);
+
+        // 기술자 (학습형은 회전 정규화 = phi 그대로, 고전은 회전각이 더해짐)
+        const dA = lm.map((r, i) => desc(r.phi, 0, st.noise, 11 + i * 7));
+        const dB = lm.map((r, i) => desc(r.phi, st.learned ? 0 : th, st.noise, 501 + i * 13));
+
+        // 매칭: ratio + 상호 최근접
+        const nn1 = [], nn2 = [], back = [];
+        dA.forEach((a) => {
+          const ds = dB.map((b, j) => [l2(a, b), j]).sort((p, q) => p[0] - q[0]);
+          nn1.push(ds[0][1]); nn2.push(ds[1][0]);
+        });
+        dB.forEach((b) => {
+          let best = 0, bd = Infinity;
+          dA.forEach((a, i) => { const d = l2(a, b); if (d < bd) { bd = d; best = i; } });
+          back.push(best);
+        });
+        const pairs = [];
+        dA.forEach((a, i) => {
+          const j = nn1[i];
+          if (l2(a, dB[j]) > 0.85 * nn2[i]) return;
+          if (back[j] !== i) return;
+          pairs.push([i, j]);
+        });
+
+        // 2D 유사변환 추정 (회전·이동)
+        let sax = 0, say = 0, sbx = 0, sby = 0;
+        pairs.forEach(([i, j]) => { const a = ca(lm[i]), b = cb(lm[j]); sax += a[0]; say += a[1]; sbx += b[0]; sby += b[1]; });
+        const n = Math.max(1, pairs.length);
+        const cax = sax / n, cay = say / n, cbx = sbx / n, cby = sby / n;
+        let re = 0, im = 0;
+        pairs.forEach(([i, j]) => {
+          const a = ca(lm[i]), b = cb(lm[j]);
+          const ax = a[0] - cax, ay = a[1] - cay, bx = b[0] - cbx, by = b[1] - cby;
+          re += bx * ax + by * ay;
+          im += by * ax - bx * ay;
+        });
+        const thEst = Math.atan2(im, re);
+        const trX = cbx - (Math.cos(thEst) * cax - Math.sin(thEst) * cay);
+        const trY = cby - (Math.sin(thEst) * cax + Math.cos(thEst) * cay);
+
+        let inl = 0;
+        pairs.forEach(([i, j]) => {
+          const a = ca(lm[i]), b = cb(lm[j]);
+          const px = Math.cos(thEst) * a[0] - Math.sin(thEst) * a[1] + trX;
+          const py = Math.sin(thEst) * a[0] + Math.cos(thEst) * a[1] + trY;
+          const ok = Math.hypot(px - b[0], py - b[1]) < 4;
+          if (ok) inl++;
+          g.strokeStyle = ok ? 'rgba(22,163,74,.75)' : 'rgba(220,38,38,.7)';
+          g.lineWidth = ok ? 1.4 : 1;
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        });
+        lm.forEach((r) => {
+          const a = ca(r);
+          g.fillStyle = '#4f46e5'; g.beginPath(); g.arc(a[0], a[1], 3, 0, TAU); g.fill();
+        });
+        lm.forEach((r) => {
+          const b = cb(r);
+          g.fillStyle = '#0891b2'; g.beginPath(); g.arc(b[0], b[1], 3, 0, TAU); g.fill();
+        });
+
+        const errDeg = Math.abs((thEst - th) * 180 / Math.PI);
+        readout.textContent =
+          `남긴 매칭: ${pairs.length} / ${N}\n` +
+          `정답(초록): ${inl} · 오답(빨강): ${pairs.length - inl}\n` +
+          `추정 회전: ${(thEst * 180 / Math.PI).toFixed(1)}도 (참값 ${st.rot}도, 오차 ${errDeg.toFixed(1)}도)`;
+        note.textContent = st.learned
+          ? '학습형은 패치의 주 방향으로 기술자를 정규화해 회전에 버팁니다. 다만 잡음이 커지면 이상치가 남으므로 RANSAC·기하 검증이 여전히 필요합니다.'
+          : '고전 기술자는 영상이 회전하면 기술자 성분도 함께 돌아가 매칭이 무너집니다. 회전이 커질수록 초록이 줄고 빨강이 늘어나는 것을 확인하세요.';
+      }
+
+      const sync = () => {
+        st.rot = parseFloat(rot.input.value);
+        st.noise = parseFloat(noise.input.value);
+        rot.b.textContent = st.rot + '도';
+        noise.b.textContent = st.noise.toFixed(2);
+        draw();
+      };
+      [rot, noise].forEach((c) => c.input.addEventListener('input', sync));
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
+  /* ══════════════════════ 12. 개루프 vs 폐루프 (E2E) ══════════════════════ */
+  VIZ['e2e-loop'] = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 360);
+      canvas.dataset.ratio = '0.474';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { bias: 1.0, noise: 0.10 };
+      const bias = ctrl('정책 편향 (도)', { min: 0, max: 2, step: 0.1, value: 1.0 });
+      const noise = ctrl('스텝 잡음 (도)', { min: 0, max: 0.6, step: 0.02, value: 0.10 });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(bias.wrap, noise.wrap, note, readout);
+
+      const V = 1.5, DT = 0.1, STEPS = 30;
+      let s = 17;
+      const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      const noiseSeq = Array.from({ length: STEPS }, () => rnd() - 0.5);
+
+      function closed() {
+        let e = 0, head = 0;
+        const out = [];
+        for (let k = 0; k < STEPS; k++) {
+          const b = (st.bias + noiseSeq[k] * st.noise) * Math.PI / 180;
+          head += b * V * DT;
+          e += V * DT * Math.sin(head);
+          out.push(Math.abs(e));
+        }
+        return out;
+      }
+      function open() {
+        const b = st.bias * Math.PI / 180;
+        const one = V * DT * Math.abs(Math.sin(b * V * DT));
+        return Array.from({ length: STEPS }, () => one);
+      }
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        const co = closed(), oo = open();
+        const maxY = Math.max(0.02, ...co) * 1.15;
+        const x0 = 70, x1 = W - 24, y0 = 40, y1 = 300;
+        const X = (k) => x0 + (k / (STEPS - 1)) * (x1 - x0);
+        const Y = (v) => y1 - (v / maxY) * (y1 - y0);
+
+        g.strokeStyle = line(); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x0, y1); g.lineTo(x1, y1); g.stroke();
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y1); g.stroke();
+        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'center';
+        for (let k = 0; k <= STEPS; k += 5) {
+          g.fillText((k * DT).toFixed(1) + 's', X(k), y1 + 16);
+        }
+        g.textAlign = 'right';
+        for (let f = 0; f <= 4; f++) {
+          const v = maxY * f / 4;
+          g.fillText((v * 100).toFixed(0) + ' cm', x0 - 8, Y(v) + 4);
+        }
+        g.textAlign = 'left';
+        g.fillText('시간', (x0 + x1) / 2, y1 + 32);
+
+        const plot = (arr, col) => {
+          g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
+          arr.forEach((v, k) => { const px = X(k), py = Y(v); if (k === 0) g.moveTo(px, py); else g.lineTo(px, py); });
+          g.stroke();
+        };
+        plot(oo, '#16a34a');
+        plot(co, '#dc2626');
+
+        g.font = 'bold 12px -apple-system'; g.textAlign = 'left';
+        g.fillStyle = '#16a34a'; g.fillText('개루프 (정답 상태에서 한 스텝)', x0 + 12, y0 + 4);
+        g.fillStyle = '#dc2626'; g.fillText('폐루프 (자기 상태로 이어감)', x0 + 12, y0 + 24);
+
+        readout.textContent =
+          `편향 ${st.bias.toFixed(1)}도 · 잡음 ${st.noise.toFixed(2)}도\n` +
+          `개루프 최종 오차: ${(oo[STEPS - 1] * 100).toFixed(2)} cm\n` +
+          `폐루프 1 s: ${(co[9] * 100).toFixed(1)} cm · 3 s: ${(co[STEPS - 1] * 100).toFixed(1)} cm`;
+        note.textContent = '개루프는 매 스텝 정답 상태에서 출발하므로 편향이 쌓이지 않습니다. 폐루프에서는 같은 편향이 헤딩 오차를 키우고, 그 오차가 다시 횡오차를 키웁니다. 개루프 지표만 보면 이 차이를 볼 수 없습니다.';
+      }
+
+      const sync = () => {
+        st.bias = parseFloat(bias.input.value);
+        st.noise = parseFloat(noise.input.value);
+        bias.b.textContent = st.bias.toFixed(1) + '도';
+        noise.b.textContent = st.noise.toFixed(2);
+        draw();
+      };
+      [bias, noise].forEach((c) => c.input.addEventListener('input', sync));
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
   window.VIZ = VIZ;
 })();

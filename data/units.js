@@ -726,6 +726,326 @@
           explain: '헤시안(정보행렬)의 최소 고유값이 0에 가까우면 그 고유벡터 방향으로 비용이 평평해집니다. 곧은 터널에서는 진행축이 대표적인 관측 불가 방향입니다.'
         }
       ]
+    },
+    'cv-extrinsic-calib': {
+      id: 'cv-extrinsic-calib',
+      objectives: [
+        '내부·외부·시간·레버암 보정을 증상으로 구분하고 순서를 정한다',
+        'SE(3) 표기와 센서 좌표계 관례를 혼동 없이 읽고 합성한다',
+        '타겟 PnP·평면 교차로 초기값을 만들고 최적화로 다듬는 절차를 설명한다',
+        'Hand-Eye AX=XB의 관측 조건(서로 다른 회전축 2개)을 이해한다',
+        '시간 오프셋을 회전 실험으로 추정하고 residual의 S자로 진단한다',
+        '지게차의 레버암·진동·온도로 보정이 틀어지는 경로를 진단한다'
+      ],
+      viz: [
+        { key: 'extrinsic', title: '외부보정 오차와 거리별 residual', desc: '요·피치·이동 오차를 바꾸며 라이다 점을 영상에 투영합니다. 가까운 팔레트와 먼 선반의 어긋남이 다르게 커지는 것을 보고, 남은 오차가 회전인지 이동인지 판별하세요.' }
+      ],
+      refs: [
+        { title: 'Levinson & Thrun, Automatic Online Calibration of Cameras and Lasers (RSS 2013)', url: 'https://www.roboticsproceedings.org/rss09/p29.pdf', note: '에지 정합 기반 온라인 보정의 고전.' },
+        { title: 'Pandey et al., Automatic Extrinsic Calibration of Vision and Lidar by Maximizing Mutual Information (JFR 2015)', url: 'https://onlinelibrary.wiley.com/doi/10.1002/rob.21542', note: '상호정보량으로 조명 변화에 강한 보정.' },
+        { title: 'Furgale, Rehder, Siegwart, Unified Temporal and Spatial Calibration for Multi-Sensor Systems (IROS 2013)', url: 'https://ieeexplore.ieee.org/document/6696480', note: '시간 오프셋과 외부보정을 함께 추정하는 연속시간 프레임워크(Kalibr의 바탕).' },
+        { title: 'Park & Martin, Robot Sensor Calibration: Solving AX=XB on the Euclidean Group (IEEE T-RA 1994)', url: 'https://ieeexplore.ieee.org/document/326928', note: 'Hand-Eye 보정의 표준 해법.' },
+        { title: 'OpenCV, Camera Calibration and PnP', url: 'https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html', note: 'solvePnP·calibrateCamera의 실제 API와 좌표 규약.' },
+        { title: 'IEEE 1588 Precision Time Protocol', url: 'https://standards.ieee.org/ieee/1588/6825/', note: 'PTP·gPTP로 센서 시계를 묶는 표준.' },
+        { title: 'ROS 2 tf2 and REP 103 (Standard Units and Coordinate Conventions)', url: 'https://ros.org/reps/rep-0103.html', note: '좌표축 관례를 팀에서 합의할 때.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: '카메라로 본 팔레트와 라이다로 잰 팔레트를 같은 좌표로 합치려면 가장 먼저 필요한 것은?',
+          options: ['두 센서 사이의 회전·이동(외부 파라미터)', '더 높은 해상도의 카메라', '더 빠른 네트워크', '배터리 용량'],
+          answer: 0,
+          explain: '두 센서는 각자 자기 좌표계로 말합니다. 그 사이의 R·t(SE(3))를 알아야 한 점을 다른 좌표계로 옮길 수 있습니다.'
+        },
+        {
+          id: 'q2', level: '기초',
+          q: '시간 오프셋이 있다는 사실이 가장 뚜렷하게 드러나는 주행 상황은?',
+          options: ['제자리에서 회전할 때', '완전히 정지해 있을 때', '직선으로 일정 속도로 갈 때', '센서 전원을 끄고 켤 때'],
+          answer: 0,
+          explain: '시각 차이는 각속도와 곱해져 가짜 회전·가짜 이동을 만듭니다. 정지나 직진에서는 거의 보이지 않고, 회전할 때 residual이 커집니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: '$T_{C\\leftarrow L}$의 의미로 가장 정확한 것은?',
+          options: ['라이다 좌표계의 점을 카메라 좌표계로 옮기는 변환', '카메라 점을 라이다로 옮기는 변환', '카메라 내부 파라미터', '시간 오프셋'],
+          answer: 0,
+          explain: '표기는 오른쪽 아래에서 왼쪽 위로 읽습니다. p_C = R p_L + t 이므로 라이다→카메라 변환입니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: '라이다가 보드의 평면만 관측했을 때 결정할 수 없는 자유도는?',
+          options: ['평면 법선 축 둘레의 회전', '평면까지의 거리', '법선 방향', '보드의 크기'],
+          answer: 0,
+          explain: '평면은 그 법선 둘레로 회전해도 같은 평면입니다. 그래서 태그 패턴·모서리 같은 비대칭 특징이 필요합니다.'
+        },
+        {
+          id: 'q5', level: '전공',
+          q: 'Hand-Eye $AX=XB$ 보정이 실패하는 대표적인 운동은?',
+          options: ['한 축으로만 회전하는 평면 주행', '서로 다른 두 축으로 회전', '직진과 회전을 섞은 주행', '여러 번 왕복한 주행'],
+          answer: 0,
+          explain: '회전축이 모두 평행하면 그 축 방향 성분이 관측되지 않습니다. 서로 다른 축의 회전이 최소 두 개 필요합니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: '재투영 residual이 아주 작은데도 보정이 틀렸을 수 있는 경우는?',
+          options: ['모든 점을 한 평면에만 모아 맞춘 경우', '잡음이 0인 경우', '카메라 해상도가 높은 경우', '렌즈 왜곡을 보정한 경우'],
+          answer: 0,
+          explain: '한 평면에 수직인 방향의 오차는 residual에 나타나지 않습니다. 자세 다양성이 없으면 작은 residual이 거짓 보증이 됩니다.'
+        },
+        {
+          id: 'q7', level: '대학원',
+          q: '보드 기준 자세 $T_{C\\leftarrow B}$와 $T_{L\\leftarrow B}$로 $T_{C\\leftarrow L}$을 구하는 식은?',
+          options: ['$T_{C\\leftarrow B}\\,(T_{L\\leftarrow B})^{-1}$', '$T_{L\\leftarrow B}\\,(T_{C\\leftarrow B})^{-1}$', '$T_{C\\leftarrow B}+T_{L\\leftarrow B}$', '$T_{C\\leftarrow B}\\,T_{L\\leftarrow B}$'],
+          answer: 0,
+          explain: '카메라→보드→라이다 순으로 이어 붙이되, 보드→라이다는 역변환입니다. T_CL = T_CB · T_BL, T_BL = (T_LB)^-1 입니다.'
+        },
+        {
+          id: 'q8', level: '대학원',
+          q: '카메라-라이다 정합에 상호정보량(MI)을 쓰는 이유로 가장 알맞은 것은?',
+          options: ['밝기와 반사율의 비선형 관계를 조명 변화에 비교적 강하게 잡기 때문', '계산이 항상 더 빠르기 때문', '카메라 내부보정을 대신하기 때문', '시간 오프셋을 자동으로 없애기 때문'],
+          answer: 0,
+          explain: '두 센서의 물리량이 달라 선형 상관이 없지만 통계적 의존은 있습니다. MI는 그 의존을 재고, 조명 변화에 상대적으로 강합니다.'
+        },
+        {
+          id: 'q9', level: '전공', type: 'num',
+          q: '1.5 m/s로 직진하는 로봇에서 시각 오프셋이 10 ms이면, 진행 방향으로 생기는 가짜 이동은 몇 cm인가?',
+          answer: 1.5, tol: 0.05, unit: 'cm',
+          explain: '1.5 m/s × 0.010 s = 0.015 m = 1.5 cm입니다. 회전이 없으면 이 이동은 자세 오차로 드러나지 않습니다.'
+        },
+        {
+          id: 'q10', level: '전공', type: 'num',
+          q: '요 오차 0.5도가 있을 때 9 m 앞 물체가 영상에서 횡방향으로 어긋나는 거리는 약 몇 cm인가?',
+          answer: 7.9, tol: 0.3, unit: 'cm',
+          explain: '9 m × tan(0.5°) = 9 × 0.00873 ≈ 0.0785 m = 7.9 cm입니다. 각도 오차의 거리 오차는 거리에 비례합니다.'
+        },
+        {
+          id: 'q11', level: '전공', type: 'cloze',
+          q: '카메라-라이다 외부보정은 두 좌표계 사이의 [1](3자유도)과 [2](3자유도)를 구하는 일이다.',
+          answers: [['회전', '자세'], ['이동', '병진']],
+          explain: '회전 R(3)과 이동 t(3)을 합쳐 6자유도 SE(3)입니다. 여기에 시간 오프셋 1자유도가 별도로 붙습니다.'
+        },
+        {
+          id: 'q12', level: '대학원', type: 'cloze',
+          q: 'Hand-Eye $AX=XB$에서 로봇이 한 축으로만 회전하면 그 축 방향 성분을 [1]할 수 없어, 최소 [2]개의 서로 다른 회전축이 필요하다.',
+          answers: [['관측', '추정'], ['2', '두']],
+          explain: '회전축이 평행하면 R_X의 그 축 둘레 성분이 해에 영향을 주지 않습니다. 축이 다른 회전을 두 번 이상 넣어야 3자유도가 결정됩니다.'
+        }
+      ]
+    },
+    'rb-ai-slam': {
+      id: 'rb-ai-slam',
+      objectives: [
+        '전통 SLAM과 학습 SLAM의 스펙트럼을 부품별로 구분한다',
+        'SuperPoint·SuperGlue·LightGlue가 각각 무엇을 학습하는지 설명한다',
+        '학습 루프 클로저의 false positive 위험과 기하 검증의 역할을 안다',
+        'DROID-SLAM과 NeRF·3DGS SLAM의 원리와 비용을 비교한다',
+        '젯슨에서 지연 예산을 세우고 병목을 줄이는 방법을 안다',
+        '하이브리드 구조로 학습이 죽어도 시스템이 살아남게 설계한다'
+      ],
+      viz: [
+        { key: 'learnmatch', title: '고전 매처 vs 학습 매처', desc: '회전과 조명 잡음을 키우며 두 매처의 대응을 비교합니다. 고전 기술자는 회전에 무너지고, 학습형은 상대적으로 버티지만 이상치는 남습니다. 초록이 정답, 빨강이 오답입니다.' }
+      ],
+      refs: [
+        { title: 'DeTone et al., SuperPoint: Self-Supervised Interest Point Detection and Description (CVPRW 2018)', url: 'https://arxiv.org/abs/1712.07629', note: '히트맵+기술자, 호모그래피 자기지도.' },
+        { title: 'Sarlin et al., SuperGlue: Learning Feature Matching with Graph Neural Networks (CVPR 2020)', url: 'https://arxiv.org/abs/1911.11763', note: 'attention + 최적 수송(Sinkhorn).' },
+        { title: 'Lindenberger et al., LightGlue: Local Feature Matching at Light Speed (ICCV 2023)', url: 'https://arxiv.org/abs/2306.13643', note: '적응적 깊이로 속도를 크게 줄인 매처.' },
+        { title: 'Arandjelovic et al., NetVLAD (CVPR 2016)', url: 'https://arxiv.org/abs/1511.07247', note: '학습 장소 인식의 출발점.' },
+        { title: 'Teed & Deng, DROID-SLAM (NeurIPS 2021)', url: 'https://arxiv.org/abs/2108.10869', note: 'dense flow + 미분 가능 BA의 반복 갱신.' },
+        { title: 'Kerbl et al., 3D Gaussian Splatting for Real-Time Radiance Field Rendering (SIGGRAPH 2023)', url: 'https://arxiv.org/abs/2308.04079', note: '가우시안 표현과 타일 기반 래스터화.' },
+        { title: 'Keetha et al., SplaTAM: Splat, Track & Map 3D Gaussians for Dense RGB-D SLAM (CVPR 2024)', url: 'https://arxiv.org/abs/2312.02126', note: '렌더링 손실로 자세를 갱신하는 3DGS SLAM.' },
+        { title: 'Mildenhall et al., NeRF (ECCV 2020)', url: 'https://arxiv.org/abs/2003.08934', note: '볼류메트릭 표현의 원논문.' },
+        { title: 'OpenLORIS-Scene Dataset', url: 'https://github.com/openloris/OpenLORIS-Scene', note: '조명·물체 변화가 있는 장기 SLAM 벤치마크.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: 'SuperPoint의 검출 헤드가 출력하는 것은?',
+          options: ['각 픽셀이 코너일 확률(히트맵)', '객체의 경계 상자', '카메라 자세', '깊이 맵'],
+          answer: 0,
+          explain: '검출 헤드는 코너 확률 히트맵을, 기술자 헤드는 256차원 벡터를 냅니다. 두 헤드를 같은 인코더에서 뽑습니다.'
+        },
+        {
+          id: 'q2', level: '기초',
+          q: '3D Gaussian Splatting이 장면을 표현하는 기본 단위는?',
+          options: ['가우시안(위치·공분산·불투명도·색)', '삼각형 메시', '복셀 격자', '점 하나'],
+          answer: 0,
+          explain: '수백만 개의 3D 가우시안을 화면에 투영해 깊이 순으로 알파 합성합니다. 메시 없이도 실시간 렌더가 가능합니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: 'LightGlue가 SuperGlue보다 빠른 핵심 이유는?',
+          options: ['장면 난이도에 따라 층·폭을 줄이는 적응적 계산', '기술자를 8비트로 줄여서', '카메라를 한 대만 써서', '최적화를 쓰지 않아서'],
+          answer: 0,
+          explain: '쉬운 쌍은 적은 층에서 일찍 끝내고, 어려운 쌍만 깊게 갑니다. 정확도를 크게 잃지 않고 속도를 얻습니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: 'DROID-SLAM의 핵심 구성으로 가장 알맞은 것은?',
+          options: ['dense 광류와 미분 가능한 BA 층의 반복 갱신', 'ORB 특징과 BoW 루프', 'IMU 사전적분만', '점유격자와 A*'],
+          answer: 0,
+          explain: '모든 픽셀의 flow를 예측하고, BA 층이 기하 일관성을 계산하며, GRU가 그 오차를 보고 다시 갱신합니다.'
+        },
+        {
+          id: 'q5', level: '전공',
+          q: '학습 매처를 써도 RANSAC·기하 검증이 필요한 이유는?',
+          options: ['학습 매처도 잘못된 대응(이상치)을 내기 때문', '학습 매처는 항상 느리기 때문', '기하 검증이 조명을 보정하기 때문', 'RANSAC이 특징을 검출하기 때문'],
+          answer: 0,
+          explain: '학습은 좋은 후보를 더 많이 줄 뿐, 틀린 후보를 0으로 만들지 않습니다. 정밀도는 기하 검증이 만듭니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: '루프 클로저의 false positive가 특히 위험한 이유는?',
+          options: ['잘못된 제약 하나가 지도 전체를 휘게 하기 때문', '계산이 느려지기 때문', '카메라가 꺼지기 때문', '루프를 찾으면 배터리가 빨리 닳기 때문'],
+          answer: 0,
+          explain: 'SLAM은 누적 시스템입니다. 잘못된 루프가 백엔드에 들어가면 모든 자세와 지도가 그 오차에 맞춰 변형됩니다.'
+        },
+        {
+          id: 'q7', level: '대학원',
+          q: 'SplaTAM이 자세를 추정하는 방식은?',
+          options: ['현재 지도를 렌더링해 실제 영상과 비교하고 그 차이로 자세를 갱신', 'IMU만 적분', '체커보드 PnP', 'GPS와 결합'],
+          answer: 0,
+          explain: '렌더링이 미분 가능하므로, 영상 손실의 그래디언트로 카메라 자세를 직접 갱신합니다. 지도는 가우시안을 추가하며 키웁니다.'
+        },
+        {
+          id: 'q8', level: '대학원',
+          q: '3DGS 렌더링에서 깊이 정렬이 중요한 이유는?',
+          options: ['알파 합성은 앞에서 뒤로 그려야 올바른 가림이 만들어지기 때문', '색을 압축하기 위해', '가우시안 수를 줄이기 위해', '카메라 왜곡을 보정하기 위해'],
+          answer: 0,
+          explain: '겹치는 가우시안을 뒤에서 앞으로 그리면 가까운 것이 가려져 색이 달라집니다. 실제 구현은 타일별로 깊이 정렬을 합니다.'
+        },
+        {
+          id: 'q9', level: '대학원',
+          q: '단안 깊이를 SLAM에 그대로 쓰기 어려운 이유로 가장 알맞은 것은?',
+          options: ['절대 스케일이 없거나 학습 도메인에서 벗어나면 스케일이 틀어지기 때문', '깊이가 항상 0이기 때문', '색 정보가 없기 때문', '계산이 불가능하기 때문'],
+          answer: 0,
+          explain: '단안 영상만으로는 미터 단위 스케일을 알 수 없습니다. metric 모델도 도메인 밖에서는 스케일이 흔들리므로 기하·IMU로 스케일을 잡아야 합니다.'
+        },
+        {
+          id: 'q10', level: '전공', type: 'num',
+          q: '30 Hz로 동작해야 하는 SLAM에서 한 프레임에 쓸 수 있는 시간 예산은 몇 ms인가?',
+          answer: 33.3, tol: 0.5, unit: 'ms',
+          explain: '1/30 s = 33.3 ms입니다. 여기서 취득·전처리·통신까지 포함해 나눠야 실제 알고리즘 예산은 더 작아집니다.'
+        },
+        {
+          id: 'q11', level: '전공', type: 'num',
+          q: '정밀도가 90%인 매처가 200개의 매칭을 남겼다면, 그중 정답은 기대값으로 몇 개인가?',
+          answer: 180, tol: 1, unit: '개',
+          explain: '200 × 0.9 = 180개입니다. 나머지 20개는 이상치이므로 기하 검증에서 걸러야 합니다.'
+        },
+        {
+          id: 'q12', level: '대학원', type: 'cloze',
+          q: '학습 기반 SLAM은 기하 최적화를 대체하기보다 [1] 부품을 학습으로 바꾸고, 잘못된 루프는 [2] 검증으로 거른다.',
+          answers: [['인지', '특징', '매칭'], ['기하', '기하학']],
+          explain: '특징·매칭·깊이·지도 표현이 학습으로 바뀌고, 자세를 푸는 백엔드와 루프 확정은 기하가 맡는 하이브리드가 실무의 기본입니다.'
+        }
+      ]
+    },
+    'rb-e2e-ad': {
+      id: 'rb-e2e-ad',
+      objectives: [
+        '모듈형 스택의 정보 손실·목적 불일치·오차 누적을 설명한다',
+        'UniAD·FSD 스타일 E2E의 구조와 BEV·Occupancy 표현을 이해한다',
+        '모방학습의 분포 편향과 인과 혼동을 구분한다',
+        '월드 모델로 폐루프 검증하는 원리와 순환 평가의 위험을 안다',
+        '개루프 지표가 왜 낙관적인지 수치로 보인다',
+        '지게차·실내에 E2E를 넣을 때의 안전층·감시층 구조를 설계한다'
+      ],
+      viz: [
+        { key: 'e2e-loop', title: '개루프 vs 폐루프 오차 누적', desc: '정책 편향과 잡음을 키우며 개루프(정답 상태에서 한 스텝)와 폐루프(자기 상태로 이어감)의 궤적을 비교합니다. 개루프 오차는 작게 보이지만 폐루프는 빠르게 벌어집니다.' }
+      ],
+      refs: [
+        { title: 'Hu et al., Planning-oriented Autonomous Driving (UniAD, CVPR 2023)', url: 'https://arxiv.org/abs/2212.10156', note: 'track·occ·map·plan query를 한 트랜스포머로 잇는 계획 지향 구조.' },
+        { title: 'Philion & Fidler, Lift, Splat, Shoot (ECCV 2020)', url: 'https://arxiv.org/abs/2008.05711', note: '깊이 분포로 카메라 특징을 BEV로 올리는 LSS.' },
+        { title: 'Li et al., BEVFormer (ECCV 2022)', url: 'https://arxiv.org/abs/2203.17270', note: 'BEV query와 공간 교차 attention.' },
+        { title: 'Wayve, GAIA-1: A Generative World Model for Autonomous Driving (2023)', url: 'https://arxiv.org/abs/2309.17080', note: '행동·텍스트 조건으로 주행 영상을 생성하는 월드 모델.' },
+        { title: 'Codevilla et al., Exploring the Limitations of Behavior Cloning for Autonomous Driving (ICCV 2019)', url: 'https://arxiv.org/abs/1904.08980', note: '모방학습의 분포 편향·일반화 한계 실험.' },
+        { title: 'Tesla AI', url: 'https://www.tesla.com/AI', note: 'FSD의 데이터 엔진·신경망 방향을 회사가 공개한 범위에서.' },
+        { title: 'ISO 3691-4:2023, Driverless industrial trucks and their systems', url: 'https://www.iso.org/standard/70660.html', note: '산업차량 안전 요구사항 — 안전층을 학습과 분리하는 근거.' },
+        { title: 'CARLA Simulator', url: 'https://carla.org/', note: '폐루프 자율주행 평가에 널리 쓰이는 오픈소스 시뮬레이터.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: '모듈형 자율주행 스택의 일반적인 흐름은?',
+          options: ['인지 → 예측 → 계획 → 제어', '계획 → 인지 → 제어 → 예측', '제어 → 계획 → 예측 → 인지', '예측 → 제어 → 인지 → 계획'],
+          answer: 0,
+          explain: '센서에서 객체를 인지하고, 그 객체의 미래를 예측하고, 경로를 계획하고, 조향·가속으로 제어합니다. 각 경계에서 정보가 요약됩니다.'
+        },
+        {
+          id: 'q2', level: '기초',
+          q: 'E2E 자율주행이 신경망에서 직접 내는 출력의 예로 가장 알맞은 것은?',
+          options: ['조향각·가속도(또는 궤적)', '객체의 정답 상자만', '지도 파일', '배터리 잔량'],
+          answer: 0,
+          explain: '카메라 영상에서 주행 명령(조향·가속)이나 미래 궤적을 직접 냅니다. 중간 객체 목록을 사람이 정하지 않습니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: '모듈형 스택의 ‘정보 병목’을 가장 잘 설명한 것은?',
+          options: ['객체 목록으로 요약하면서 의도·불확실성 같은 정보가 사라진다', '센서 데이터가 너무 많아서 느려진다', '네트워크 대역폭이 부족하다', '지도가 너무 정확하다'],
+          answer: 0,
+          explain: '계획에 필요한 것은 위치뿐 아니라 의도·확률·맥락입니다. 사람이 정한 인터페이스로 요약하면 그 정보가 전달되지 않습니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: '개루프 L2 지표가 실제 주행 성능을 과대평가하는 이유는?',
+          options: ['매 스텝 정답 상태에서 예측해 오차 누적을 반영하지 못한다', '항상 충돌을 0으로 계산한다', '속도를 무시한다', '카메라를 쓰지 않는다'],
+          answer: 0,
+          explain: 'teacher forcing으로 자기 실수를 되돌릴 기회가 없습니다. 작은 편향이 쌓이는 폐루프에서는 결과가 크게 달라집니다.'
+        },
+        {
+          id: 'q5', level: '전공',
+          q: 'Occupancy(점유) 표현이 객체 검출보다 유리한 점은?',
+          options: ['목록에 없는 미지·비정형 물체도 공간으로 잡는다', '색을 정확히 복원한다', '계산이 항상 빠르다', 'GPS 없이도 된다'],
+          answer: 0,
+          explain: '점유 격자는 ‘비었는가/찼는가’를 3D로 표현하므로, 학습 목록에 없는 적재물·팔·떨어진 상자도 장애물로 보입니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: '월드 모델로 정책을 학습·평가할 때 가장 큰 위험은?',
+          options: ['모델이 실제보다 낙관적이면 정책이 그 오차를 이용한다', '모델이 항상 느리다', '영상 해상도가 낮다', '라이다가 필요 없다'],
+          answer: 0,
+          explain: '월드 모델은 실제의 근사입니다. 모델이 충돌을 놓치면 정책은 그 허점을 최적화해 실제에서 실패합니다(reward hacking).' 
+        },
+        {
+          id: 'q7', level: '대학원',
+          q: 'UniAD에서 계획 query의 역할로 가장 알맞은 것은?',
+          options: ['앞 단계의 추적·점유·지도 query를 attention으로 참조해 계획을 만든다', '객체를 검출해 상자만 그린다', '카메라 내부보정을 한다', 'GPS를 대체한다'],
+          answer: 0,
+          explain: '계획 query가 앞 단계 표현을 직접 보도록 연결해, 인터페이스 병목 없이 최종 손실로 전체를 학습합니다.'
+        },
+        {
+          id: 'q8', level: '대학원',
+          q: '모방학습의 ‘인과 혼동’ 사례로 가장 알맞은 것은?',
+          options: ['앞차 브레이크등과 감속의 상관을 원인으로 배우는 것', '비가 와서 속도를 줄이는 것', '차선을 보고 조향하는 것', '보행자를 보고 멈추는 것'],
+          answer: 0,
+          explain: '브레이크등은 감속의 결과이거나 상관일 뿐입니다. 모델이 상관을 인과로 배우면, 브레이크등만 보고 엉뚱하게 감속합니다.'
+        },
+        {
+          id: 'q9', level: '대학원',
+          q: 'E2E 시스템의 기능안전 인증이 어려운 핵심 이유는?',
+          options: ['전체 신경망의 동작을 조건별로 보장·증명하기 어렵기 때문', '카메라가 비싸기 때문', '지도가 필요 없기 때문', '속도가 느리기 때문'],
+          answer: 0,
+          explain: '인증은 ‘어떤 조건에서 어떤 보장이 있는가’를 요구합니다. 블랙박스 전체에 그 보장을 문서화하기 어려워, 안전층을 분리합니다.'
+        },
+        {
+          id: 'q10', level: '전공', type: 'num',
+          q: '36 km/h(10 m/s)로 달리는 차가 100 ms 지연 동안 이동하는 거리는 몇 m인가?',
+          answer: 1.0, tol: 0.05, unit: 'm',
+          explain: '10 m/s × 0.1 s = 1 m입니다. 모듈 파이프라인의 지연 합이 곧 제동 거리의 일부가 됩니다.'
+        },
+        {
+          id: 'q11', level: '전공', type: 'num',
+          q: '60 km/h(약 16.7 m/s)로 달리는 차가 100 ms 지연 동안 이동하는 거리는 약 몇 m인가?',
+          answer: 1.67, tol: 0.05, unit: 'm',
+          explain: '16.7 m/s × 0.1 s ≈ 1.67 m입니다. 같은 100 ms라도 속도가 두 배면 거리도 두 배가 됩니다.'
+        },
+        {
+          id: 'q12', level: '대학원', type: 'cloze',
+          q: '모듈형은 중간 표현에서 의도와 [1]이 사라지고, E2E는 최종 주행 [2]로 전체 파이프라인을 학습한다.',
+          answers: [['불확실성', '확률'], ['손실', '목표']],
+          explain: '정보 병목은 확률·의도가 객체 목록에서 빠지는 문제이고, E2E의 핵심은 최종 주행 손실로 중간 표현까지 함께 최적화하는 것입니다.'
+        }
+      ]
     }
   };
 })();
