@@ -1261,7 +1261,7 @@
       // 장면 점: 3 m 팔레트, 9 m 선반 (라이다 좌표계)
       const near = [], far = [];
       for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) near.push([-0.75 + 0.25 * i, -0.55 + 0.22 * j, 3.0]);
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) far.push([1.5 + 0.35 * i, -0.8 + 0.4 * j, 9.0]);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) far.push([2.6 + 0.32 * i, -0.8 + 0.4 * j, 9.0]);
       const pts = near.concat(far);
 
       const FX = 620, CX = 380, FY = 620, CY = 176;
