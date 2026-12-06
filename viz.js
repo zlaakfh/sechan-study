@@ -1290,6 +1290,17 @@
         g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'left';
         g.fillText('카메라 영상 (라이다 점을 투영)', 18, 18);
 
+        // 참값 점군의 영역을 점선 상자로 표시
+        [[near, 'rgba(8,145,178,.5)', '팔레트 3 m'], [far, 'rgba(124,58,237,.5)', '선반 9 m']].forEach(([arr, col, label]) => {
+          let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+          arr.forEach((p) => { const q = project(p); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+          g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([4, 4]);
+          g.strokeRect(x0 - 7, y0 - 7, x1 - x0 + 14, y1 - y0 + 14);
+          g.setLineDash([]);
+          g.fillStyle = col; g.font = '12px -apple-system'; g.textAlign = 'left';
+          g.fillText(label, x0 - 6, y0 - 12);
+        });
+
         let en = 0, ef = 0;
         pts.forEach((p, k) => {
           const a = project(p);
@@ -1498,7 +1509,7 @@
           `추정 회전: ${(thEst * 180 / Math.PI).toFixed(1)}도 (참값 ${st.rot}도, 오차 ${errDeg.toFixed(1)}도)`;
         note.textContent = st.learned
           ? '학습형은 패치의 주 방향으로 기술자를 정규화해 회전에 버팁니다. 다만 잡음이 커지면 이상치가 남으므로 RANSAC·기하 검증이 여전히 필요합니다.'
-          : '고전 기술자는 영상이 회전하면 기술자 성분도 함께 돌아가 매칭이 무너집니다. 회전이 커질수록 초록이 줄고 빨강이 늘어나는 것을 확인하세요.';
+          : '고전 기술자는 영상이 회전하면 기술자 성분도 함께 돌아가 매칭이 줄어듭니다. 회전이 커질수록 초록(정답)이 줄고, 잡음을 키우면 빨강(오답)도 섞입니다.';
       }
 
       const sync = () => {
