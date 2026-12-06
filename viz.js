@@ -1248,10 +1248,10 @@
       grid.append(wrap, right);
       el.appendChild(grid);
 
-      const st = { yaw: 1.5, pitch: -1.0, tx: 8 };
+      const st = { yaw: 1.5, pitch: 0.0, tx: 0 };
       const yaw = ctrl('요 오차 (도)', { min: -3, max: 3, step: 0.1, value: 1.5 });
-      const pitch = ctrl('피치 오차 (도)', { min: -3, max: 3, step: 0.1, value: -1.0 });
-      const tx = ctrl('x 이동 오차 (cm)', { min: -20, max: 20, step: 1, value: 8 });
+      const pitch = ctrl('피치 오차 (도)', { min: -3, max: 3, step: 0.1, value: 0.0 });
+      const tx = ctrl('x 이동 오차 (cm)', { min: -20, max: 20, step: 1, value: 0 });
       const readout = document.createElement('div');
       readout.className = 'vz-readout';
       const note = document.createElement('p');
@@ -1317,16 +1317,18 @@
         g.fillStyle = muted(); g.font = '12px -apple-system';
         g.fillText('회색 = 참값, 십자 = 보정값으로 투영', 240, H - 18);
 
+        // 픽셀 오차를 해당 거리의 미터 오차로 환산 (e_m ≈ e_px · z / f)
+        const rnCm = rn * 3.0 / FX * 100, rfCm = rf * 9.0 / FX * 100;
         readout.textContent =
-          `3 m 재투영 RMS: ${rn.toFixed(1)} px\n` +
-          `9 m 재투영 RMS: ${rf.toFixed(1)} px\n` +
+          `3 m: ${rn.toFixed(1)} px ≈ ${rnCm.toFixed(1)} cm\n` +
+          `9 m: ${rf.toFixed(1)} px ≈ ${rfCm.toFixed(1)} cm\n` +
           `요 ${st.yaw.toFixed(1)}도 → 10 m에서 ${(1000 * Math.tan(Math.abs(st.yaw) * Math.PI / 180)).toFixed(1)} cm\n` +
           `이동 ${st.tx} cm`;
-        note.textContent = rn > rf * 1.4
-          ? '가까운 곳이 더 어긋납니다. 이동(병진) 오차가 지배적일 때의 패턴입니다. 영상에서는 f·t/z 이므로 가까울수록 커집니다.'
-          : (rf > rn * 1.2
-            ? '먼 곳이 더 어긋납니다. 회전 오차가 지배적일 때의 패턴입니다. 각도는 같아도 거리(m)에서의 어긋남은 거리에 비례합니다.'
-            : '두 거리의 오차가 비슷합니다. 회전과 이동이 섞여 있거나 둘 다 작습니다.');
+        note.textContent = rfCm > rnCm * 1.5
+          ? '거리(m) 기준으로 먼 곳 오차가 훨씬 큽니다. 회전 오차의 특징입니다. 각도는 같으므로 픽셀 오차는 거의 일정하고, 실제 거리 오차만 거리에 비례해 커집니다.'
+          : (rn > rf * 1.3
+            ? '픽셀 기준으로 가까운 곳 오차가 더 큽니다. 이동(병진) 오차의 특징입니다. f·t/z 이므로 가까울수록 커지고, 거리(m) 오차는 거의 일정합니다.'
+            : '두 거리의 오차가 비슷합니다. 회전과 이동이 섞였거나 둘 다 작습니다. 슬라이더를 하나씩 움직여 패턴을 분리해 보세요.');
       }
 
       const sync = () => {
@@ -1375,11 +1377,13 @@
       // 고정된 랜드마크: 패널 안의 위치와 텍스처 방향
       let s = 91;
       const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
-      const N = 34, BINS = 8;
+      const N = 34, BINS = 12, SIG = 6;
       const lm = [];
       for (let i = 0; i < N; i++) {
         const r = 35 + rnd() * 95, a = rnd() * TAU;
-        lm.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, phi: rnd() * TAU });
+        const sig = [];
+        for (let k = 0; k < SIG; k++) sig.push(rnd() * 2 - 1);
+        lm.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, phi: rnd() * TAU, sig });
       }
       const gauss = (seed) => {
         let t = seed;
@@ -1391,16 +1395,18 @@
         };
       };
 
-      const desc = (phi, rotOffset, noiseLevel, seed) => {
+      const desc = (phi, sig, rotOffset, noiseLevel, seed) => {
         const gn = gauss(seed);
         const v = [];
+        const idx = ((phi + rotOffset) % TAU + TAU) % TAU / (TAU / BINS);
         for (let b = 0; b < BINS; b++) {
-          let d = Math.abs(b - ((phi + rotOffset) % TAU) / (TAU / BINS));
-          d = Math.min(d, BINS - d);
+          let d = Math.abs(b - idx);
+          d = Math.min(d, BINS - d);   // 원형 거리
           let val = Math.exp(-0.5 * (d / 0.9) ** 2);
           val += gn() * noiseLevel;
           v.push(Math.max(0, val));
         }
+        for (let k = 0; k < SIG; k++) v.push(sig[k] + gn() * noiseLevel);
         const n = Math.sqrt(v.reduce((s2, x) => s2 + x * x, 0)) || 1;
         return v.map((x) => x / n);
       };
@@ -1427,8 +1433,8 @@
         g.fillText('영상 B (회전)', 570, 32);
 
         // 기술자 (학습형은 회전 정규화 = phi 그대로, 고전은 회전각이 더해짐)
-        const dA = lm.map((r, i) => desc(r.phi, 0, st.noise, 11 + i * 7));
-        const dB = lm.map((r, i) => desc(r.phi, st.learned ? 0 : th, st.noise, 501 + i * 13));
+        const dA = lm.map((r, i) => desc(r.phi, r.sig, 0, st.noise, 11 + i * 7));
+        const dB = lm.map((r, i) => desc(r.phi, r.sig, st.learned ? 0 : th, st.noise, 501 + i * 13));
 
         // 매칭: ratio + 상호 최근접
         const nn1 = [], nn2 = [], back = [];
