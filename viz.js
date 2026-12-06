@@ -1049,27 +1049,29 @@
         g.fillStyle = '#4f46e5'; g.beginPath(); g.arc(x0 + 60, yMid, 9, 0, TAU); g.fill();
         g.strokeStyle = '#4f46e5'; g.lineWidth = 2;
         g.beginPath(); g.moveTo(x0 + 60, yMid); g.lineTo(x0 + 60 + 34, yMid); g.stroke();
-        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'left';
+        g.fillStyle = muted(); g.font = '13px -apple-system'; g.textAlign = 'left';
         g.fillText('로봇', x0 + 48, yMid + 26);
         g.fillText('진행축 x', x0 + 96, yMid - 8);
-        g.textAlign = 'center';
+        g.textAlign = 'center'; g.font = '13px -apple-system';
         g.fillText('옆벽 (법선 ±y)', (x0 + x1) / 2, yTop - 10);
         if (st.end > 0) g.fillText('끝벽 (법선 ±x)', x1 - 40, yBot + 18);
 
         // 고유값 막대
-        const bx = x0, by = 286, bw = W - x0 - 40, bh = 14;
+        const bx = x0, by = 284, bw = W - x0 - 30, bh = 16;
         const vmax = Math.max(s.l1, 1);
         const rows = [
-          { label: 'λx (진행)', v: s.a, col: '#ef4444' },
-          { label: 'λy (횡)', v: s.c, col: '#0891b2' }
+          { label: 'λ 진행', v: s.a, col: '#ef4444' },
+          { label: 'λ 횡', v: s.c, col: '#0891b2' }
         ];
         rows.forEach((r, i) => {
           const y = by + i * 30;
-          g.fillStyle = muted(); g.textAlign = 'left'; g.font = '11px -apple-system';
-          g.fillText(r.label, bx, y + 11);
-          g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(bx + 72, y, bw - 72, bh);
-          g.fillStyle = r.col; g.fillRect(bx + 72, y, (bw - 72) * Math.min(1, r.v / vmax), bh);
-          g.fillStyle = ink(); g.fillText(r.v.toFixed(1), bx + 78 + (bw - 72) * Math.min(1, r.v / vmax), y + 11);
+          g.fillStyle = muted(); g.textAlign = 'left'; g.font = 'bold 13px -apple-system';
+          g.fillText(r.label, bx, y + 13);
+          const bx2 = bx + 86, bw2 = bw - 86 - 46;
+          g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(bx2, y, bw2, bh);
+          g.fillStyle = r.col; g.fillRect(bx2, y, bw2 * Math.min(1, r.v / vmax), bh);
+          g.fillStyle = ink(); g.font = '12px -apple-system'; g.textAlign = 'right';
+          g.fillText(r.v.toFixed(0), bw2 + bx2 + 42, y + 13);
         });
 
         const kappa = s.kappa === Infinity ? '∞' : s.kappa.toFixed(2);
