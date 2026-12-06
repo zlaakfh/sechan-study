@@ -472,7 +472,7 @@
         });
         g.fillStyle = 'rgba(99,91,255,.16)';
         rp.forEach((p) => { const q = ax(p); g.beginPath(); g.arc(q[0], q[1], 2.5, 0, TAU); g.fill(); });
-        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'center';
+        g.fillStyle = muted(); g.font = '13px -apple-system'; g.textAlign = 'center';
         g.fillText('월드 뷰 (등각)', cam[0], H - 14);
 
         // ── 이미지 뷰
@@ -1166,7 +1166,7 @@
         // 축
         g.strokeStyle = line(); g.lineWidth = 1;
         g.beginPath(); g.moveTo(x0, y1); g.lineTo(x1, y1); g.stroke();
-        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'center';
+        g.fillStyle = muted(); g.font = '13px -apple-system'; g.textAlign = 'center';
         for (let v = 0.15; v <= 0.61; v += 0.05) {
           g.strokeStyle = 'rgba(0,0,0,.08)';
           g.beginPath(); g.moveTo(X(v), y0); g.lineTo(X(v), y1); g.stroke();
@@ -1264,7 +1264,7 @@
       for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) far.push([1.5 + 0.35 * i, -0.8 + 0.4 * j, 9.0]);
       const pts = near.concat(far);
 
-      const FX = 520, CX = 380, FY = 520, CY = 180;
+      const FX = 620, CX = 380, FY = 620, CY = 176;
       const project = (p) => [FX * p[0] / p[2] + CX, FY * p[1] / p[2] + CY];
       function apply(p) {
         const a = st.yaw * Math.PI / 180, b = st.pitch * Math.PI / 180;
@@ -1284,10 +1284,10 @@
         g.clearRect(0, 0, W, H);
 
         g.fillStyle = panelBg();
-        g.fillRect(12, 24, W - 24, H - 58);
+        g.fillRect(12, 24, W - 24, H - 34);
         g.strokeStyle = line(); g.lineWidth = 1;
-        g.strokeRect(12, 24, W - 24, H - 58);
-        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'left';
+        g.strokeRect(12, 24, W - 24, H - 34);
+        g.fillStyle = muted(); g.font = '13px -apple-system'; g.textAlign = 'left';
         g.fillText('카메라 영상 (라이다 점을 투영)', 18, 18);
 
         // 참값 점군의 영역을 점선 상자로 표시
@@ -1297,8 +1297,8 @@
           g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([4, 4]);
           g.strokeRect(x0 - 7, y0 - 7, x1 - x0 + 14, y1 - y0 + 14);
           g.setLineDash([]);
-          g.fillStyle = col; g.font = '12px -apple-system'; g.textAlign = 'left';
-          g.fillText(label, x0 - 6, y0 - 12);
+          g.fillStyle = col; g.font = '14px -apple-system'; g.textAlign = 'left';
+          g.fillText(label, x0 - 6, y0 - 14);
         });
 
         let en = 0, ef = 0;
@@ -1307,14 +1307,14 @@
           const b = project(apply(p));
           const isNear = k < near.length;
           g.strokeStyle = isNear ? 'rgba(8,145,178,.55)' : 'rgba(124,58,237,.55)';
-          g.lineWidth = 1;
+          g.lineWidth = 1.6;
           g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
           g.fillStyle = 'rgba(113,118,127,.55)';
-          g.beginPath(); g.arc(a[0], a[1], 1.6, 0, TAU); g.fill();
+          g.beginPath(); g.arc(a[0], a[1], 2.6, 0, TAU); g.fill();
           g.fillStyle = isNear ? '#0891b2' : '#7c3aed';
           g.beginPath();
-          g.moveTo(b[0] - 3, b[1]); g.lineTo(b[0] + 3, b[1]);
-          g.moveTo(b[0], b[1] - 3); g.lineTo(b[0], b[1] + 3);
+          g.moveTo(b[0] - 5, b[1]); g.lineTo(b[0] + 5, b[1]);
+          g.moveTo(b[0], b[1] - 5); g.lineTo(b[0], b[1] + 5);
           g.strokeStyle = g.fillStyle; g.stroke();
           const e2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
           if (isNear) en += e2; else ef += e2;
@@ -1322,11 +1322,11 @@
         const rn = Math.sqrt(en / near.length), rf = Math.sqrt(ef / far.length);
 
         g.fillStyle = '#0891b2'; g.textAlign = 'left'; g.font = 'bold 12px -apple-system';
-        g.fillText('● 3 m 팔레트', 24, H - 18);
+        g.fillText('● 3 m 팔레트', 24, H - 8);
         g.fillStyle = '#7c3aed';
-        g.fillText('● 9 m 선반', 130, H - 18);
+        g.fillText('● 9 m 선반', 140, H - 8);
         g.fillStyle = muted(); g.font = '12px -apple-system';
-        g.fillText('회색 = 참값, 십자 = 보정값으로 투영', 240, H - 18);
+        g.fillText('회색 = 참값, 십자 = 보정값으로 투영', 250, H - 8);
 
         // 픽셀 오차를 해당 거리의 미터 오차로 환산 (e_m ≈ e_px · z / f)
         const rnCm = rn * 3.0 / FX * 100, rfCm = rf * 9.0 / FX * 100;
@@ -1439,9 +1439,9 @@
           g.beginPath(); g.arc(cx, 180, 140, 0, TAU); g.fill();
           g.strokeStyle = line(); g.stroke();
         });
-        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'center';
-        g.fillText('영상 A', 190, 32);
-        g.fillText('영상 B (회전)', 570, 32);
+        g.fillStyle = muted(); g.font = '14px -apple-system'; g.textAlign = 'center';
+        g.fillText('영상 A', 190, 30);
+        g.fillText('영상 B (회전)', 570, 30);
 
         // 기술자 (학습형은 회전 정규화 = phi 그대로, 고전은 회전각이 더해짐)
         const dA = lm.map((r, i) => desc(r.phi, r.sig, 0, st.noise, 11 + i * 7));
@@ -1489,17 +1489,17 @@
           const py = Math.sin(thEst) * a[0] + Math.cos(thEst) * a[1] + trY;
           const ok = Math.hypot(px - b[0], py - b[1]) < 4;
           if (ok) inl++;
-          g.strokeStyle = ok ? 'rgba(22,163,74,.75)' : 'rgba(220,38,38,.7)';
-          g.lineWidth = ok ? 1.4 : 1;
+          g.strokeStyle = ok ? 'rgba(22,163,74,.8)' : 'rgba(220,38,38,.75)';
+          g.lineWidth = ok ? 2 : 1.4;
           g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
         });
         lm.forEach((r) => {
           const a = ca(r);
-          g.fillStyle = '#4f46e5'; g.beginPath(); g.arc(a[0], a[1], 3, 0, TAU); g.fill();
+          g.fillStyle = '#4f46e5'; g.beginPath(); g.arc(a[0], a[1], 4.5, 0, TAU); g.fill();
         });
         lm.forEach((r) => {
           const b = cb(r);
-          g.fillStyle = '#0891b2'; g.beginPath(); g.arc(b[0], b[1], 3, 0, TAU); g.fill();
+          g.fillStyle = '#0891b2'; g.beginPath(); g.arc(b[0], b[1], 4.5, 0, TAU); g.fill();
         });
 
         const errDeg = Math.abs((thEst - th) * 180 / Math.PI);
@@ -1589,7 +1589,7 @@
         g.strokeStyle = line(); g.lineWidth = 1;
         g.beginPath(); g.moveTo(x0, y1); g.lineTo(x1, y1); g.stroke();
         g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y1); g.stroke();
-        g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'center';
+        g.fillStyle = muted(); g.font = '13px -apple-system'; g.textAlign = 'center';
         for (let k = 0; k <= STEPS; k += 5) {
           g.fillText((k * DT).toFixed(1) + 's', X(k), y1 + 16);
         }
@@ -1602,14 +1602,14 @@
         g.fillText('시간', (x0 + x1) / 2, y1 + 32);
 
         const plot = (arr, col) => {
-          g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
+          g.strokeStyle = col; g.lineWidth = 2.6; g.beginPath();
           arr.forEach((v, k) => { const px = X(k), py = Y(v); if (k === 0) g.moveTo(px, py); else g.lineTo(px, py); });
           g.stroke();
         };
         plot(oo, '#16a34a');
         plot(co, '#dc2626');
 
-        g.font = 'bold 12px -apple-system'; g.textAlign = 'left';
+        g.font = 'bold 13px -apple-system'; g.textAlign = 'left';
         g.fillStyle = '#16a34a'; g.fillText('개루프 (정답 상태에서 한 스텝)', x0 + 12, y0 + 4);
         g.fillStyle = '#dc2626'; g.fillText('폐루프 (자기 상태로 이어감)', x0 + 12, y0 + 24);
 
