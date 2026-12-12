@@ -2091,18 +2091,18 @@
   /* ── 클로드 분야별 공부방 (claude.ai 1:1 튜터 채팅방 16곳) ──── */
   const CLAUDE_ROOMS = {
     math: { title: '∫ 수학 기초', url: 'https://claude.ai/chat/0975cf4e-4021-480e-a4b4-577a25a3960e' },
-    ai: { title: '🧠 AI 원론', url: 'https://claude.ai/chat/19a2a36b-2d5c-4f04-a14e-d7045433c9a1' },
-    cv3d: { title: '🖼️ 비전·3D', url: 'https://claude.ai/chat/3593210d-1381-47b5-9e2d-f4e79f6e00fb' },
-    robot: { title: '🤖 로봇 공학', url: 'https://claude.ai/chat/4bb1df1d-5c8f-4c6f-9a25-965a8d7d94ac' },
+    ai: { title: '🧠 AI·ML', url: 'https://claude.ai/chat/19a2a36b-2d5c-4f04-a14e-d7045433c9a1' },
+    cv3d: { title: '👁️ 인지', url: 'https://claude.ai/chat/3593210d-1381-47b5-9e2d-f4e79f6e00fb' },
+    robot: { title: '🦾 로봇 제어·계획·학습', url: 'https://claude.ai/chat/4bb1df1d-5c8f-4c6f-9a25-965a8d7d94ac' },
     ee: { title: '⚡ 전자·전기', url: 'https://claude.ai/chat/f1c2b9d0-1414-45d3-b16a-33d54ff01abd' },
     mech: { title: '⚙️ 기계 공학', url: 'https://claude.ai/chat/53beee88-56c5-4317-8c17-ed5a7ac0f3f5' },
     hw: { title: '🔌 임베디드', url: 'https://claude.ai/chat/b70a346b-263d-4174-8f9a-13ebd984121a' },
-    cs: { title: '💻 소프트웨어·CS', url: 'https://claude.ai/chat/c2c14d6d-9a49-4ef9-93ed-221f08db2fa1' },
-    code: { title: '⌨️ 코딩 실습', url: 'https://claude.ai/chat/bf51e868-9261-4781-bcad-a7e2df909cb5' },
-    civic: { title: '🏛️ 시민 교양', url: 'https://claude.ai/chat/e1f59f00-a4fe-4ad0-8e39-ed8787a4e225' },
-    mle: { title: '🗄️ ML·데이터', url: 'https://claude.ai/chat/32aa37da-a0db-4445-9dfb-fd2ee4ea25a7' },
+    cs: { title: '💻 소프트웨어', url: 'https://claude.ai/chat/c2c14d6d-9a49-4ef9-93ed-221f08db2fa1' },
+    spatial: { title: '🧭 기하·측위·지도', url: 'https://claude.ai/chat/7fb1c66b-4ca2-48b7-b287-e9a77d771f0d' },
+    civic: { title: '🏛️ 한국 어른 교양', url: 'https://claude.ai/chat/e1f59f00-a4fe-4ad0-8e39-ed8787a4e225' },
+    comm: { title: '📡 ROS 2·통신·배포', url: 'https://claude.ai/chat/bc007fc0-a334-4824-bee6-e8b2f5b88ca0' },
     au: { title: '🦘 호주 교양', url: 'https://claude.ai/chat/eec9815f-5dde-4b58-92c4-77cb763de6af' },
-    econ: { title: '📈 경제·금융', url: 'https://claude.ai/chat/d90750ac-fea9-4a70-ae00-0dbe560c4947' },
+    sim: { title: '🌐 시뮬레이션·그래픽스', url: 'https://claude.ai/chat/1fd7dc7e-561d-4dda-88a6-3a971936d37a' },
     sys: { title: '🛡️ 시스템·안전', url: 'https://claude.ai/chat/85535035-4898-4704-9078-d2c0b4a5d2bc' },
     prod: { title: '🚀 1인 제품', url: 'https://claude.ai/chat/5241b4ed-288f-479a-ab4a-44209dfa7a72' },
     sci: { title: '🔭 과학사', url: 'https://claude.ai/chat/f87678d9-742d-4a57-a009-0f0f4e641b47' }
@@ -2449,6 +2449,11 @@
   }
 
   async function boot() {
+    /* 분야 화면 순서 = curriculum의 section → order (2026-12-13 개편).
+     * 폴더 번호(folder)는 옵시디언·자동화용 고유 번호라 배열 순서와 다를 수 있습니다. */
+    if (window.STUDY && Array.isArray(window.STUDY.subjects)) {
+      window.STUDY.subjects.sort((a, b) => (a.order || 0) - (b.order || 0));
+    }
     loadLocal();
     initTheme();
     initLock();

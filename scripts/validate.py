@@ -61,12 +61,12 @@ def check_curriculum():
     if len(merged) != 12:
         warn(f"curriculum.js: mergedInto {len(merged)}건 (목표 12건)")
     # Rust 제거
-    code_subject = src.split("id: 'code'")[1].split("id: 'civic'")[0] if "id: 'code'" in src else ""
+    code_subject = src.split("id: 'cs'")[1].split("id: 'spatial'")[0] if "id: 'cs'" in src else ""
     if re.search(r"Rust|rs-own|rs-error|rs-async|rs-ffi", code_subject, re.I):
         err("curriculum.js: 코딩 실습에 Rust 단원이 남아 있습니다")
     if re.search(r"\bRust\b", src):
         err("curriculum.js: 'Rust' 문자열이 남아 있습니다")
-    subjects = re.findall(r"id: '(math|ai|cv3d|robot|ee|mech|hw|cs|code|civic|mle|au|econ|sys|prod|sci)'", src)
+    subjects = re.findall(r"id: '(math|ai|cv3d|robot|ee|mech|hw|cs|spatial|civic|comm|au|sim|sys|prod|sci)'", src)
     if len(subjects) < 16:
         err(f"curriculum.js: 분야 {len(subjects)}개 (목표 16개)")
     if re.search(r"id: 'eng'", src):
