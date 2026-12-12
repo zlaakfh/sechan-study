@@ -58,8 +58,8 @@ def check_curriculum():
             err(f"curriculum.js: 통합된 단원 '{old}' 가 트리에 남아 있습니다")
         if new not in ids:
             err(f"curriculum.js: 별칭 '{old}' 의 대상 '{new}' 가 없습니다")
-    if len(merged) != 12:
-        warn(f"curriculum.js: mergedInto {len(merged)}건 (목표 12건)")
+    if len(merged) != 15:
+        warn(f"curriculum.js: mergedInto {len(merged)}건 (목표 15건)")
     # Rust 제거
     code_subject = src.split("id: 'cs'")[1].split("id: 'spatial'")[0] if "id: 'cs'" in src else ""
     if re.search(r"Rust|rs-own|rs-error|rs-async|rs-ffi", code_subject, re.I):
