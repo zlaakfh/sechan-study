@@ -207,7 +207,8 @@
             name: '[3D] 인식 · BEV · 포즈', units: [
               u('cv-bev', 'BEV 인식', '대학원', 'BEV 투영(LSS·BEVFormer), 멀티카메라-라이다 통합, 점유 격자.'),
               u('cv-det3d', '3D 객체 검출', '대학원', '앵커·중심점 기반 검출, 포인트 특징, 추적과 융합.'),
-              u('cv-pose6d', '6DoF 포즈 추정', '대학원', 'PnP, 특징/학습 기반, 대칭 물체, 손·물체 포즈.')
+              u('cv-pose6d', '6DoF 포즈 추정', '대학원', 'PnP, 특징/학습 기반, 대칭 물체, 손·물체 포즈.'),
+              u('cv-seg3d', '3D 세그멘테이션 (포인트클라우드 분할)', '대학원', 'PointNet++·MinkUNet·Cylinder3D·PTv3, 포인트/복셀 기반 3D 의미 분할과 2D→3D 투영 대비 장단점.')
             ]
           }
         ]
@@ -630,12 +631,14 @@
       {
         id: 'sim', folder: '14', section: 'stack', order: 4,
         icon: '🌐', name: '시뮬레이션 · 그래픽스', color: '#65a30d',
-        desc: '학습과 검증이 도는 가상 세계. Isaac Sim·Isaac Lab의 씬·물리·센서·도메인 랜덤화와 Sim2Real, 그 밑의 렌더링 파이프라인·PBR, Godot 실전까지. 정책 학습 알고리즘은 로봇 제어·계획·학습으로.',
+        desc: '실차에 올리기 전에 검증이 도는 가상 세계. 현장 스캔으로 디지털 트윈 씬을 세우고, Isaac Sim·Isaac Lab의 물리·센서·도메인 랜덤화와 Sim2Real, ROS 2 기반 SIL·HIL 자동 검증과 Real-to-Sim-to-Real 폐루프까지. 그 밑의 렌더링 파이프라인·PBR, 게임 엔진(Godot) 실전도. 정책 학습 알고리즘은 로봇 제어·계획·학습으로.',
         groups: [
           {
-            name: '로봇 시뮬레이션', units: [
+            name: '로봇 시뮬레이션 · 디지털 트윈', units: [
               u('rb-isaac', 'Isaac Sim · Isaac Lab', '전공', 'USD 씬, 물리 시뮬, GPU 병렬 강화학습, 합성데이터.'),
-              u('rb-sim2real', 'Sim2Real · 도메인 랜덤화', '논문', '물리·센서·지연 랜덤화, 시스템 식별, 현실 갭 측정.')
+              u('rb-sim2real', 'Sim2Real · 도메인 랜덤화', '논문', '물리·센서·지연 랜덤화, 시스템 식별, 현실 갭 측정.'),
+              u('sim-digital-twin', '디지털 트윈 · Real-to-Sim 환경 구축', '대학원', '실제 현장 스캔·3D 맵→USD 시뮬레이션 씬 구성, 물리·센서(LiDAR·카메라) 노이즈 모델링과 동기화.'),
+              u('sim-sil-hil', '시뮬레이션 가상 검증 (SIL · HIL · ROS 2)', '대학원', '실차 테스트 전 ROS 2 브리지 기반 SIL·HIL 자동 검증, Real-to-Sim-to-Real 폐루프와 엣지케이스 회귀 시험.')
             ]
           },
           {
