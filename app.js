@@ -20,6 +20,15 @@
   const TKEY = 'sechan-study-theme';
   const DEFAULT_PIN = '0823';
 
+  /* 외부 추천 실습 사이트 — 임베디드·회로·모터 제어
+     홈 AI 선생님 방 ② + ⚡ 전자·전기(ee)·🔌 하드웨어·임베디드(hw) 과목 상단에 노출 */
+  const GROUND_SITE = {
+    url: 'https://groundembedded.com/',
+    name: '그라운드 임베디드',
+    desc: '3D 회로·BLDC 모터·PID 실험실 & 무료 전자책',
+    subjects: ['ee', 'hw']
+  };
+
   /* ── 상태 ───────────────────────────────────────────── */
   function defaultData() {
     return { v: 3, progress: {}, answers: {}, wrong: [], memo: [], read: {}, notes: {}, last: null, review: {}, cleared: {}, deferred: {}, pins: {}, noteLast: null, savedAt: null };
@@ -1507,6 +1516,17 @@
     renderTree(); renderOverall(); renderRail();
   }
 
+  /* ── 과목 상단 바로가기 버튼 (클로드 공부방 + 추천 실습 사이트) ── */
+  function subjectLinks(s) {
+    const room = claudeRoom(s.id);
+    const site = GROUND_SITE.subjects.indexOf(s.id) !== -1 ? GROUND_SITE : null;
+    if (!room && !site) return '';
+    return `<div class="subj-links">
+          ${room ? `<a class="btn btn-primary subj-claude" href="${room.url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 질문하기 ↗</a>` : ''}
+          ${site ? `<a class="btn subj-site" href="${site.url}" target="_blank" rel="noopener">🔬 그라운드 임베디드 (3D 실험실·로드맵) ↗</a>` : ''}
+        </div>`;
+  }
+
   /* ── 과목 페이지 ─────────────────────────────────────── */
   function renderSubject(subjectId) {
     const s = window.STUDY.subjects.find((x) => x.id === subjectId);
@@ -1519,7 +1539,7 @@
           <button type="button" class="btn btn-sm pin-big ${pin ? 'on' : ''}" data-pin-sub="${s.id}" aria-pressed="${pin ? 'true' : 'false'}">${pin ? '★ 우선순위 해제' : '☆ 우선순위 고정'}</button>
         </div>
         <p>${esc(s.desc)}</p>
-        ${claudeRoom(s.id) ? `<a class="btn btn-primary subj-claude" href="${claudeRoom(s.id).url}" target="_blank" rel="noopener">💬 ${esc(s.name)} 클로드 공부방에서 질문하기 ↗</a>` : ''}
+        ${subjectLinks(s)}
         <div style="display:flex;align-items:center;gap:12px;margin-top:14px">
           <div class="bar" style="flex:1;--sub:${s.color}"><i style="width:${ss.pct}%;background:${s.color}"></i></div>
           <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">${ss.all}단원 · 완료 ${ss.done}/${ss.ready}</span>
@@ -2125,6 +2145,15 @@
             ${subs.map((s) => `<a class="ch-item" href="${CLAUDE_ROOMS[s.id].url}" target="_blank" rel="noopener" style="--sub:${s.color}"><span class="ch-ico">${s.icon}</span><span class="ch-name">${esc(s.name)}</span><span class="ch-go">↗</span></a>`).join('')}
           </div>
           <p class="ar-note">각 방은 클로드에 만들어 둔 분야별 1:1 튜터 채팅방입니다. 기초부터 일상 예시로 설명하고, 답 끝에 이해도 체크를 붙입니다.</p>
+        </div>
+        <div class="ar-grp">
+          <div class="ar-gt"><span class="ar-no">②</span> 🔗 추천 실습 사이트 <span class="ar-tag ext">외부 · 무료</span></div>
+          <a class="ar-site" href="${GROUND_SITE.url}" target="_blank" rel="noopener">
+            <span class="ar-site-ico">⚡</span>
+            <span class="ar-site-body"><b>${esc(GROUND_SITE.name)}</b><small>${esc(GROUND_SITE.desc)}</small></span>
+            <span class="ar-site-go">열기 ↗</span>
+          </a>
+          <p class="ar-note">설치 없이 브라우저에서 도는 3D 실험실 15개(기초 회로 · BLDC 6스텝 · PID · FOC · ADC)와 C 언어 → 모터 제어까지의 임베디드 로드맵, 190쪽 무료 전자책. <b>⚡ 전자·전기</b>·<b>🔌 하드웨어·임베디드</b> 과목 화면 위에서도 같은 링크로 열 수 있습니다.</p>
         </div>
       </section>`;
   }

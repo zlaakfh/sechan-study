@@ -528,6 +528,13 @@ input[type="range"]::-moz-range-thumb{width:14px;height:14px;border:2px solid va
 .ch-go{color:var(--faint);font-size:11px;flex:0 0 auto}
 .ch-note{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted)}
 .subj-claude{margin:12px 0 0}
+/* 과목 상단 바로가기 줄 — 클로드 공부방 + 추천 실습 사이트 */
+.subj-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}
+.subj-links .btn{margin:0;text-align:left}
+.subj-site{border-color:#e8cfa6;background:#fdf3e3;color:#8a5a12}
+.subj-site:hover{background:#fbe8ca;border-color:#d97706}
+html[data-theme="dark"] .subj-site{background:#2a2118;border-color:#5a4526;color:#f0c48a}
+html[data-theme="dark"] .subj-site:hover{background:#332818;border-color:#d97706}
 @media (max-width:640px){.ch-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}.claude-home{padding:14px}}
 
 /* ── ⭐ 우선순위(핀) ───────────────────────────────── */
@@ -609,6 +616,17 @@ html[data-theme="dark"] .ar-tag.cl{background:#2d1c15;color:#f0a888;border-color
 .ar-open:hover{text-decoration:underline}
 .ar-note{margin:8px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted)}
 .ar-grp .ar-note{margin-top:8px}
+/* ② 추천 실습 사이트 — 외부 링크 카드 */
+.ar-tag.ext{color:var(--muted);background:var(--bg-soft)}
+.ar-site{display:flex;align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--line-strong);border-radius:12px;background:var(--panel-2);color:var(--ink);text-decoration:none;transition:border-color .15s,background .15s,transform .12s}
+.ar-site:hover{border-color:#d97706;background:var(--panel);transform:translateY(-1px)}
+.ar-site-ico{font-size:20px;line-height:1;flex:0 0 auto}
+.ar-site-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ar-site-body b{font-size:13px;font-weight:700;color:var(--ink);line-height:1.35}
+.ar-site-body small{font-size:11px;color:var(--muted);line-height:1.45}
+.ar-site-go{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#a15c05;background:#fdf3e3;border:1px solid #e8cfa6;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.ar-site:hover .ar-site-go{background:#fbe8ca;border-color:#d97706}
+html[data-theme="dark"] .ar-site-go{color:#f0c48a;background:#2a2118;border-color:#5a4526}
 
 /* ── 📝 내 공부 메모 & 클피 요청 ───────────────────── */
 .rph-sub{font-weight:400;color:var(--faint);font-size:10px}
