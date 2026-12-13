@@ -336,7 +336,7 @@ for bits in (8, 4):
 
 이 환경에서의 출력은 이렇습니다.
 
-```text
+```text title="실행 결과"
 int8 per-tensor      RMSE=0.0022  SNR= 28.4 dB  0이 된 비율= 8.1%
 int8 per-group(32)   RMSE=0.0005  SNR= 41.7 dB  0이 된 비율= 1.3%
 int4 per-tensor      RMSE=0.0376  SNR=  3.9 dB  0이 된 비율=83.7%

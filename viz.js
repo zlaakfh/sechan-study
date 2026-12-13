@@ -1756,7 +1756,7 @@
             g.beginPath(); g.moveTo(X(v), yTop); g.lineTo(X(v), yBase); g.stroke();
           }
         } else {
-          g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'left';
+          g.fillStyle = muted(); g.font = '12.5px -apple-system'; g.textAlign = 'left';
           g.fillText('눈금 ' + (2 * Q.qmax + 1) + '개 — 화면에 그리기엔 너무 촘촘합니다', x0, yTop - 12);
         }
 
@@ -1767,7 +1767,7 @@
             g.strokeStyle = '#ef4444'; g.setLineDash([3, 3]); g.lineWidth = 1.4;
             g.beginPath(); g.moveTo(X(sg * Q.ref), yTop); g.lineTo(X(sg * Q.ref), yBase); g.stroke();
             g.setLineDash([]);
-            g.fillStyle = '#ef4444'; g.font = '11px -apple-system'; g.textAlign = 'center';
+            g.fillStyle = '#ef4444'; g.font = '12.5px -apple-system'; g.textAlign = 'center';
             g.fillText('잘린 이상치', X(sg * Q.ref), yTop - 4);
           }
         }
@@ -1775,7 +1775,7 @@
         // 축
         g.strokeStyle = line(); g.lineWidth = 1;
         g.beginPath(); g.moveTo(x0, yBase); g.lineTo(x1, yBase); g.stroke();
-        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'center';
+        g.fillStyle = muted(); g.font = '14px -apple-system'; g.textAlign = 'center';
         [-1, -0.5, 0, 0.5, 1].forEach((v) => g.fillText(v.toFixed(1), X(v), yBase + 16));
         g.fillText('가중치 값 w', (x0 + x1) / 2, yBase + 34);
         g.textAlign = 'left';
@@ -1797,7 +1797,7 @@
         w.forEach((v, i) => {
           g.beginPath(); g.arc(RX(v), RY(Q.dq[i]), 1.7, 0, TAU); g.fill();
         });
-        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'left';
+        g.fillStyle = muted(); g.font = '14px -apple-system'; g.textAlign = 'left';
         g.fillText('원래 값 → 양자화 후 값', rx0, ry0 - 20);
         g.fillText('점선 = 완벽한 복원', rx0, ry0 - 6);
         g.textAlign = 'center';
