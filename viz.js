@@ -1635,5 +1635,205 @@
     }
   };
 
+  /* ══════════════════════ 13. 양자화 눈금과 이상치 ══════════════════════ */
+  VIZ.quantize = {
+    init(el) {
+      el.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.className = 'vz-grid';
+      const wrap = document.createElement('div');
+      wrap.className = 'vz-canvas-wrap';
+      const canvas = mkCanvas(760, 400);
+      canvas.dataset.ratio = '0.526';
+      wrap.appendChild(canvas);
+      const right = document.createElement('div');
+      right.className = 'vz-controls';
+      grid.append(wrap, right);
+      el.appendChild(grid);
+
+      const st = { bits: 8, outl: 20, clip: 0 };
+      const bits = ctrl('비트 폭 b', { min: 2, max: 8, step: 1, value: 8 });
+      const outl = ctrl('이상치 크기 (× σ)', { min: 1, max: 20, step: 1, value: 20 });
+      const modeRow = chipRow(['max 기준', '상위 1% 클리핑'], 0, (i) => { st.clip = i; draw(); });
+      const readout = document.createElement('div');
+      readout.className = 'vz-readout';
+      const note = document.createElement('p');
+      note.className = 'vz-note';
+      right.append(bits.wrap, outl.wrap, modeRow, note, readout);
+
+      const N = 384, OUT_IDX = 5, SIGMA = 0.05, GMAX = 1.05;
+      let seed = 20261213;
+      const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      const gauss = () => {
+        const u = Math.max(rnd(), 1e-9), v = rnd();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+      };
+      const BASE = Array.from({ length: N }, () => gauss());
+
+      const weights = () => BASE.map((v, i) => (i === OUT_IDX ? SIGMA * st.outl : v * SIGMA));
+
+      function quantize(w) {
+        const qmax = Math.pow(2, st.bits - 1) - 1;
+        const abs = w.map(Math.abs).sort((a, b) => a - b);
+        let ref = abs[abs.length - 1];
+        if (st.clip) ref = abs[Math.max(0, Math.floor(abs.length * 0.99) - 1)];
+        ref = Math.max(ref, 1e-6);
+        const s = ref / qmax;
+        const q = w.map((x) => Math.min(qmax, Math.max(-qmax, Math.round(x / s))));
+        return { qmax, s, ref, q, dq: q.map((v) => v * s) };
+      }
+
+      function metrics(w, dq) {
+        let sig = 0, noi = 0, zeros = 0, mx = 0;
+        for (let i = 0; i < w.length; i++) {
+          const e = w[i] - dq[i];
+          sig += w[i] * w[i];
+          noi += e * e;
+          if (dq[i] === 0) zeros++;
+          mx = Math.max(mx, Math.abs(e));
+        }
+        return {
+          rmse: Math.sqrt(noi / w.length),
+          snr: noi > 0 ? 10 * Math.log10(sig / noi) : 99,
+          zeros: (zeros / w.length) * 100,
+          max: mx
+        };
+      }
+
+      function groupMetrics(w) {
+        const qmax = Math.pow(2, st.bits - 1) - 1, G = 32, dq = [];
+        for (let i = 0; i < w.length; i += G) {
+          const g = w.slice(i, i + G);
+          const s = Math.max(Math.max.apply(null, g.map(Math.abs)) / qmax, 1e-6);
+          g.forEach((x) => dq.push(Math.min(qmax, Math.max(-qmax, Math.round(x / s))) * s));
+        }
+        return metrics(w, dq);
+      }
+
+      function draw() {
+        const g = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        const w = weights();
+        const Q = quantize(w);
+        const M = metrics(w, Q.dq);
+        const GM = groupMetrics(w);
+
+        /* ── 왼쪽: 분포와 양자화 눈금 ── */
+        const x0 = 52, x1 = 372, yTop = 34, yBase = 292;
+        const X = (v) => x0 + (v + GMAX) / (2 * GMAX) * (x1 - x0);
+        const BINS = 84, BW = (2 * GMAX) / BINS;
+        const hist = new Array(BINS).fill(0);
+        w.forEach((v) => {
+          const b = Math.min(BINS - 1, Math.max(0, Math.floor((v + GMAX) / BW)));
+          hist[b]++;
+        });
+        const hmax = Math.max.apply(null, hist) || 1;
+
+        // 0으로 반올림되는 구간
+        g.fillStyle = 'rgba(239,68,68,.13)';
+        g.fillRect(X(-Q.s / 2), yTop, Math.max(1, X(Q.s / 2) - X(-Q.s / 2)), yBase - yTop);
+
+        // 히스토그램
+        g.fillStyle = 'rgba(113,118,127,.55)';
+        hist.forEach((c, i) => {
+          if (!c) return;
+          const h = Math.max(1.5, (c / hmax) * (yBase - yTop) * 0.82);
+          g.fillRect(X(-GMAX + i * BW), yBase - h, Math.max(1, (x1 - x0) / BINS - 0.6), h);
+        });
+
+        // 눈금선
+        const gap = (Q.s / (2 * GMAX)) * (x1 - x0);
+        if (gap >= 6) {
+          g.strokeStyle = 'rgba(79,70,229,.5)';
+          g.lineWidth = 1;
+          const n = Math.ceil(GMAX / Q.s);
+          for (let k = -n; k <= n; k++) {
+            const v = k * Q.s;
+            if (Math.abs(v) > GMAX) continue;
+            g.beginPath(); g.moveTo(X(v), yTop); g.lineTo(X(v), yBase); g.stroke();
+          }
+        } else {
+          g.fillStyle = muted(); g.font = '11px -apple-system'; g.textAlign = 'left';
+          g.fillText('눈금 ' + (2 * Q.qmax + 1) + '개 — 화면에 그리기엔 너무 촘촘합니다', x0, yTop - 12);
+        }
+
+        // 잘린 이상치
+        if (st.clip) {
+          const ov = w[OUT_IDX], sg = ov >= 0 ? 1 : -1;
+          if (Math.abs(ov) > Q.ref * 1.02) {
+            g.strokeStyle = '#ef4444'; g.setLineDash([3, 3]); g.lineWidth = 1.4;
+            g.beginPath(); g.moveTo(X(sg * Q.ref), yTop); g.lineTo(X(sg * Q.ref), yBase); g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = '#ef4444'; g.font = '11px -apple-system'; g.textAlign = 'center';
+            g.fillText('잘린 이상치', X(sg * Q.ref), yTop - 4);
+          }
+        }
+
+        // 축
+        g.strokeStyle = line(); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x0, yBase); g.lineTo(x1, yBase); g.stroke();
+        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'center';
+        [-1, -0.5, 0, 0.5, 1].forEach((v) => g.fillText(v.toFixed(1), X(v), yBase + 16));
+        g.fillText('가중치 값 w', (x0 + x1) / 2, yBase + 34);
+        g.textAlign = 'left';
+        g.fillText('빨간 띠 = 0으로 반올림되는 구간 (|w| < s/2)', x0, yBase + 56);
+
+        /* ── 오른쪽: w → ŵ 사다리 ── */
+        const rx0 = 442, rx1 = 734, ry0 = 46, ry1 = 292;
+        const RX = (v) => rx0 + (v + GMAX) / (2 * GMAX) * (rx1 - rx0);
+        const RY = (v) => ry1 - (v + GMAX) / (2 * GMAX) * (ry1 - ry0);
+        g.strokeStyle = line(); g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(rx0, ry1); g.lineTo(rx1, ry1);
+        g.moveTo(rx0, ry1); g.lineTo(rx0, ry0);
+        g.stroke();
+        g.setLineDash([4, 4]); g.strokeStyle = 'rgba(0,0,0,.2)';
+        g.beginPath(); g.moveTo(RX(-GMAX), RY(-GMAX)); g.lineTo(RX(GMAX), RY(GMAX)); g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(79,70,229,.5)';
+        w.forEach((v, i) => {
+          g.beginPath(); g.arc(RX(v), RY(Q.dq[i]), 1.7, 0, TAU); g.fill();
+        });
+        g.fillStyle = muted(); g.font = '12px -apple-system'; g.textAlign = 'left';
+        g.fillText('원래 값 → 양자화 후 값', rx0, ry0 - 20);
+        g.fillText('점선 = 완벽한 복원', rx0, ry0 - 6);
+        g.textAlign = 'center';
+        g.fillText('w', (rx0 + rx1) / 2, ry1 + 18);
+
+        readout.textContent =
+          'b = ' + st.bits + 'bit · qmax = ' + Q.qmax + ' · 스케일 s = ' + Q.s.toFixed(4) + '\n' +
+          '0으로 뭉갠 비율 ' + M.zeros.toFixed(1) + '% · 최대오차 ' + M.max.toFixed(3) + '\n' +
+          'RMSE ' + M.rmse.toFixed(4) + ' · SNR ' + M.snr.toFixed(1) + ' dB\n' +
+          '같은 비트 per-group(32): SNR ' + GM.snr.toFixed(1) + ' dB';
+
+        if (!st.clip && M.zeros > 50) {
+          note.textContent = '이상치 하나가 스케일을 키워 절반 이상의 가중치가 0이 되었습니다. 비트를 올리거나, 클리핑·그룹 스케일로 눈금을 나눠야 합니다.';
+        } else if (st.clip) {
+          note.textContent = '상위 1%를 잘라 스케일을 낮췄습니다. 다수는 살아나지만 잘린 이상치는 그만큼의 오차를 감수합니다. 어느 쪽이 과제에 덜 치명적인지는 지표로 확인하세요.';
+        } else {
+          note.textContent = '눈금이 충분히 촘촘합니다. 실제 모델에서는 여기에 더해 활성 이상치와 채널별 분포 차이가 문제가 되므로, 채널·그룹 단위 스케일과 캘리브레이션을 함께 봐야 합니다.';
+        }
+      }
+
+      const sync = () => {
+        st.bits = parseInt(bits.input.value, 10);
+        st.outl = parseFloat(outl.input.value);
+        bits.b.textContent = st.bits + 'bit';
+        outl.b.textContent = Math.round(st.outl) + 'σ';
+        draw();
+      };
+      [bits, outl].forEach((c) => c.input.addEventListener('input', sync));
+      bits.b.textContent = '8bit';
+      outl.b.textContent = '20σ';
+      const onResize = () => draw();
+      window.addEventListener('resize', onResize);
+      requestAnimationFrame(draw);
+      return () => window.removeEventListener('resize', onResize);
+    }
+  };
+
   window.VIZ = VIZ;
 })();

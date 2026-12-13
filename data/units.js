@@ -292,6 +292,176 @@
       ]
     },
 
+    'ai-quantization': {
+      id: 'ai-quantization',
+      objectives: [
+        'FP32·FP16·BF16·FP8·INT8·INT4(NF4)의 비트 배치와 표현 범위·정밀도 차이를 설명하고, 파라미터 수에서 모델 용량(GB)을 계산한다',
+        '대칭·비대칭 양자화의 스케일과 제로포인트를 손으로 구하고, 오차 한계가 s/2인 이유를 안다',
+        '이상치 하나가 스케일을 키워 작은 가중치를 0으로 뭉개는 과정을 수치로 보이고, 클리핑·채널·그룹 스케일로 완화한다',
+        'PTQ와 QAT를 캘리브레이션 데이터·학습 예산·정확도 회복 관점에서 비교해 고른다',
+        'GPTQ·AWQ·SmoothQuant·LLM.int8()·QLoRA·KV cache 양자화가 각각 무엇을 줄이고 무엇을 지불하는지 구분한다',
+        '지연이 메모리 대역폭 병목인지 연산 병목인지 판단해, 양자화가 실제로 빨라지는 조건을 설명한다',
+        '온보드(Jetson)에서 양자화가 역효과를 내는 조건과 수치·과제·모달·행동 5단계 검증 게이트를 설계한다'
+      ],
+      viz: [
+        { key: 'quantize', title: '양자화 눈금과 이상치', desc: '가중치 분포에 이상치 하나를 넣고 비트 폭·이상치 크기·스케일 기준(max vs 상위 1% 클리핑)을 바꿔 봅니다. 눈금이 성겨지며 작은 가중치가 0으로 뭉개지는 구간과, 그때 SNR·RMSE가 어떻게 무너지는지 확인하세요.' }
+      ],
+      refs: [
+        { title: 'Jacob et al., Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference (CVPR 2018)', url: 'https://arxiv.org/abs/1712.05877', note: '대칭·비대칭 affine 양자화와 fake quant의 원형. s·z 정의가 여기서 굳어졌습니다.' },
+        { title: 'Nagel et al., A White Paper on Neural Network Quantization (2021)', url: 'https://arxiv.org/abs/2106.08295', note: 'PTQ 파이프라인(범위 설정·편향 보정·ADA)과 QAT를 한 번에 정리한 입문 백서.' },
+        { title: 'Frantar et al., GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers (ICLR 2023)', url: 'https://arxiv.org/abs/2210.17323', note: '레이어별 2차 근사로 양자화 오차를 보상하는 W4A16 PTQ. 175B를 수 시간에 처리.' },
+        { title: 'Lin et al., AWQ: Activation-aware Weight Quantization (MLSys 2024)', url: 'https://arxiv.org/abs/2306.00978', note: '활성 크기로 중요한 채널을 골라 스케일로 보호. W4A16에서 정확도 손실을 크게 줄임.' },
+        { title: 'Xiao et al., SmoothQuant (ICML 2023)', url: 'https://arxiv.org/abs/2211.10438', note: '활성 이상치를 가중치로 옮겨 W8A8을 가능하게 만드는 채널별 스무딩.' },
+        { title: 'Dettmers et al., LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale (NeurIPS 2022)', url: 'https://arxiv.org/abs/2208.07339', note: '이상치 차원만 fp16으로 분리하는 혼합 정밀도 분해.' },
+        { title: 'Dettmers et al., QLoRA: Efficient Finetuning of Quantized LLMs (NeurIPS 2023)', url: 'https://arxiv.org/abs/2305.14314', note: 'NF4(정규분포 분위 격자)와 이중 양자화. 추론 가속이 아니라 파인튜닝용 메모리 절감.' },
+        { title: 'Liu et al., KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache (ICML 2024)', url: 'https://arxiv.org/abs/2402.02750', note: 'key는 채널 단위, value는 토큰 단위로 나눠 KV cache를 2bit까지.' },
+        { title: 'NVIDIA TensorRT Developer Guide — Working with INT8 / Q/DQ layers', url: 'https://docs.nvidia.com/deeplearning/tensorrt/developer-guide/index.html', note: 'per-channel 가중치 스케일, 캘리브레이터, explicit/implicit quantization, 레이어 폴백.' },
+        { title: 'Böhm, GemNav — Fully On-Board: Real-Time Multimodal VLA Navigation on Embedded Hardware (arXiv:2612.12066)', url: 'https://arxiv.org/abs/2612.12066', note: 'Jetson Thor 261 ms·Orin 398 ms 배포 사례. INT4가 지연 +42~138%·비전 타워 붕괴, 블라인드 게이트 검증.' },
+        { title: 'Wang et al., BitNet b1.58 (2024)', url: 'https://arxiv.org/abs/2402.17764', note: '가중치를 {-1,0,1} 삼진으로 학습하는 극단. 양자화를 학습 안에 넣는 방향.' }
+      ],
+      quiz: [
+        {
+          id: 'q1', level: '기초',
+          q: '모델 양자화를 가장 정확하게 설명한 것은?',
+          options: [
+            '가중치·활성을 유한한 정밀도 격자로 근사해 메모리·대역폭·연산을 줄이고, 그 오차를 과제 성능 안에 가두는 일',
+            '모델의 파라미터를 삭제해 구조를 단순화하는 일',
+            '학습률을 낮춰 가중치를 작게 만드는 일',
+            '데이터를 압축해 학습 시간을 줄이는 일'
+          ],
+          answer: 0,
+          explain: '핵심은 "연속 실수를 성긴 격자로 근사"입니다. 파라미터 삭제는 프루닝, 데이터 압축은 다른 문제입니다. 양자화는 압축이 아니라 정밀도 교환입니다.'
+        },
+        {
+          id: 'q2', level: '기초',
+          q: 'BF16이 FP16보다 학습에서 선호되는 이유로 가장 알맞은 것은?',
+          options: [
+            '지수 비트를 FP32와 같게(8비트) 두어 표현 범위가 넓고, 작은 값도 언더플로되지 않기 때문',
+            '가수 비트가 더 많아 정밀도가 높기 때문',
+            '메모리를 절반으로 줄이기 때문',
+            '정수 연산을 지원하기 때문'
+          ],
+          answer: 0,
+          explain: 'FP16은 지수 5비트(범위 ±65,504)에 가수 10비트, BF16은 지수 8비트에 가수 7비트입니다. BF16은 범위가 FP32와 같아 overflow/underflow에 안전하고, 대신 정밀도는 FP16보다 낮습니다.'
+        },
+        {
+          id: 'q3', level: '전공',
+          q: 'Int8 대칭 양자화에서 s = max|w|/127 로 스케일을 정할 때, 양자화 오차의 한계는?',
+          options: ['|w − ŵ| ≤ s/2', '|w − ŵ| ≤ s', '|w − ŵ| ≤ 127·s', '|w − ŵ| ≤ max|w|'],
+          answer: 0,
+          explain: '반올림으로 가장 가까운 정수 격자에 붙으므로 오차는 반 칸, 즉 s/2를 넘지 않습니다. 그래서 스케일이 커지면 오차 상한도 같이 커집니다.'
+        },
+        {
+          id: 'q4', level: '전공',
+          q: '가중치에 큰 이상치가 하나 있을 때 Int4 per-tensor 양자화에서 생기는 가장 큰 문제는?',
+          options: [
+            '스케일이 이상치에 맞춰 커져, 작은 가중치들이 0으로 반올림되어 정보가 사라진다',
+            '격자 수가 늘어나 연산이 느려진다',
+            '이상치만 오차가 크고 나머지는 영향이 없다',
+            '스케일이 작아져 표현 범위가 좁아진다'
+          ],
+          answer: 0,
+          explain: 'Int4 대칭은 qmax=7이라 s=max|w|/7입니다. max|w|=1.0, 대부분 |w|<0.05라면 s=0.143, 반 칸 0.071 이하가 모두 0이 됩니다. 상대오차는 신호보다 커지고 SNR은 음수가 됩니다.'
+        },
+        {
+          id: 'q5', level: '전공',
+          q: 'per-channel(또는 그룹) 스케일이 오차를 줄이는 이유는?',
+          options: [
+            '채널마다 분포 폭이 달라도 각자 자기 범위에 맞는 격자를 쓰므로, 전체 최대값 하나에 끌려가지 않는다',
+            '비트 수가 자동으로 늘어나기 때문',
+            '가중치 값 자체를 학습으로 바꾸기 때문',
+            '연산량이 줄어들기 때문'
+          ],
+          answer: 0,
+          explain: '분포가 좁은 채널은 촘촘한 격자를, 넓은 채널은 넓은 격자를 씁니다. 대신 스케일 메타데이터가 늘고, 커널이 그 단위를 지원하지 않으면 이득이 사라집니다.'
+        },
+        {
+          id: 'q6', level: '전공',
+          q: 'PTQ와 QAT의 선택 기준으로 가장 알맞은 것은?',
+          options: [
+            '8bit는 PTQ로 충분한 경우가 많고, 4bit 이하·도메인 이동이 큰 경우는 QAT나 정교한 PTQ(GPTQ·AWQ)를 검토한다',
+            '항상 QAT가 정확도가 높으므로 비트와 무관하게 QAT를 쓴다',
+            'PTQ는 학습 데이터가 필요 없으므로 어떤 경우에도 안전하다',
+            'QAT는 데이터가 필요 없고 PTQ는 대량의 라벨이 필요하다'
+          ],
+          answer: 0,
+          explain: 'PTQ는 캘리브레이션 데이터가 배포 분포를 대표한다는 가정 위에 섭니다. 4bit 이하나 분포 차이가 크면 그 가정이 깨지므로 QAT(또는 오차 보상 PTQ)가 필요해집니다.'
+        },
+        {
+          id: 'q7', level: '전공',
+          q: 'GPTQ의 핵심 아이디어는?',
+          options: [
+            '레이어별로 2차 근사(헤시안)를 써서, 앞에서 생긴 양자화 오차를 뒤 가중치로 보상하며 4bit로 내린다',
+            '가중치를 학습 가능한 LoRA 행렬로 대체한다',
+            '활성 이상치를 가중치로 옮겨 8bit 정수 연산을 가능하게 한다',
+            '가중치를 {-1,0,1}로 처음부터 다시 학습한다'
+          ],
+          answer: 0,
+          explain: 'GPTQ는 OBQ 계보의 layer-wise 오차 보상 PTQ입니다. 학습은 하지 않고, 각 레이어의 출력 오차를 최소화하도록 순서대로 양자화합니다. LoRA는 QLoRA, 활성 이동은 SmoothQuant, 삼진 학습은 BitNet입니다.'
+        },
+        {
+          id: 'q8', level: '대학원',
+          q: 'AWQ가 보호하는 대상과 방법을 바르게 짝지은 것은?',
+          options: [
+            '활성값이 큰 소수 채널 — 그 채널의 가중치를 스케일로 키워 상대적 양자화 오차를 줄인다',
+            '가중치가 큰 채널 — 그 채널을 fp32로 남긴다',
+            '모든 채널 — 비트 폭을 8로 올린다',
+            '이상치 채널 — 그 채널을 0으로 만든다'
+          ],
+          answer: 0,
+          explain: 'AWQ는 "모든 가중치가 똑같이 중요하지 않다"에서 출발합니다. 활성이 큰 약 1% 채널이 출력에 크게 기여하므로, 그 채널을 스케일로 키워 양자화 후에도 상대오차가 작게 남도록 합니다(W4A16).'
+        },
+        {
+          id: 'q9', level: '대학원',
+          q: 'SmoothQuant가 푸는 문제는?',
+          options: [
+            '활성값의 큰 이상치 때문에 W8A8(활성까지 8bit)이 어려운 것 — 채널별 스케일로 난이도를 가중치 쪽으로 옮긴다',
+            'KV cache가 너무 커지는 것 — 토큰을 버린다',
+            '가중치 분포가 정규분포가 아닌 것 — NF4로 바꾼다',
+            '레이어 수가 많은 것 — 레이어를 합친다'
+          ],
+          answer: 0,
+          explain: '활성은 토큰마다 튀는 값이 있어 per-tensor 8bit로는 범위가 망가집니다. SmoothQuant는 수학적으로 등가인 채널 스케일 s를 곱해 활성을 누르고 가중치를 키워, 둘 다 8bit로 표현되게 합니다.'
+        },
+        {
+          id: 'q10', level: '대학원',
+          q: 'LLM 디코드 단계에서 가중치 4bit가 빨라지려면 전제가 필요한 이유로 가장 정확한 것은?',
+          options: [
+            '토큰마다 모든 가중치를 읽는 대역폭 병목이라 바이트 수가 줄면 유리하지만, 4bit를 네이티브로 곱하지 못하면 역양자화(dequant) 비용이 그 이득을 먹는다',
+            '4bit는 어떤 하드웨어에서도 항상 4배 빠르다',
+            '디코드는 연산 병목이므로 비트 수와 무관하다',
+            '가중치를 줄이면 attention 길이가 짧아진다'
+          ],
+          answer: 0,
+          explain: '디코드는 batch가 작을 때 메모리 대역폭이 한계입니다(예: 7B FP16 14GB/token). 4bit면 3.5GB로 줄어 이론상 4배지만, 커널이 dequant 후 fp16/bf16으로 곱하면 읽기·변환·재포맷 비용이 더해져 오히려 느려질 수 있습니다.'
+        },
+        {
+          id: 'q11', level: '대학원',
+          q: 'GemNav(arXiv:2612.12066)의 Jetson 측정에서 INT4 가중치가 만든 결과로 가장 알맞은 것은?',
+          options: [
+            '피크 메모리는 약 30% 줄었지만 역양자화 오버헤드로 지연이 42~138% 늘고, 비전 타워 양자화가 허위 정지를 유발했다',
+            '메모리와 지연이 모두 4배 좋아졌다',
+            'INT4가 INT8보다 항상 정확도가 높았다',
+            '지연은 그대로이고 전력만 줄었다'
+          ],
+          answer: 0,
+          explain: '10.0 GiB → 6.9~7.7 GiB(약 30%)로 줄었지만 활성·미양자화 모듈이 남아 4배가 되지 않았고, 지연 +42~138%·에너지 +38~149%였습니다. 비전 타워만 4bit로 내리자 이미지 목표 주행의 77%가 허위 정지했습니다.'
+        },
+        {
+          id: 'q12', level: '전공', type: 'num',
+          q: '70억(7B) 파라미터를 4bit로 저장할 때 이론 용량은? (GB, 소수 첫째 자리)',
+          answer: 3.5, tol: 0.2, unit: 'GB',
+          explain: '7e9 × 4bit / 8 = 3.5e9 byte ≈ 3.5 GB입니다(FP16은 14 GB). 실제 프로세스 메모리는 활성·workspace·미양자화 모듈 때문에 이보다 큽니다.'
+        },
+        {
+          id: 'q13', level: '대학원', type: 'cloze',
+          q: '학습 없이 [1] 데이터로 범위를 정하는 방식을 PTQ, 학습 중 가짜 양자화(fake quant)와 [2] 추정량(STE)으로 오차를 보정하는 방식을 QAT라고 합니다.',
+          answers: [['캘리브레이션', 'calibration', '보정'], ['기울기', '그래디언트', 'gradient', 'straight-through']],
+          explain: 'PTQ는 대표 표본(수백~수천 장)으로 스케일을 정하고, QAT는 순전파에서 반올림을 흉내 내되 역전파에서는 기울기를 그대로 통과시켜(STE) 학습이 가능하게 합니다.'
+        }
+      ]
+    },
+
     /* ───────────────────────────── 비전 · 3D ───────────────────────────── */
     'cv-3d-transform': {
       id: 'cv-3d-transform',

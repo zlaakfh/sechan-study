@@ -16,7 +16,10 @@
  *  - 병합: math-em→ee-em, math-rigid→me-dyn, me-rel→sys-reliability (mergedInto 12 → 15)
  *  - 신설: cv-fusion-2d3d(03), rb-state-space(04), hw-embedded-linux(07), cv-imu·sp-gnss·rb-particle-filter(09), comm-urdf·comm-rosbag(11)
  *  - 경계 문구 정리: 푸리에·변환, 강체변환·DH, PCB 레벨 EMI, HIL 3곳, 코덱·광류·PnP 참조
+ * 2026-12-13 5차 — 02 AI·ML에 '모델 경량화 · 최적화' 그룹 신설 + ai-quantization(열림)·ai-prune-distill(예정) = 272단원
+ *  - 양자화·경량화는 모델 알고리즘·수치 관점이므로 AI·ML, TensorRT 엔진 빌드·캘리브레이터는 07 hw-tensorrt(엔지니어링 절차)
  * 경계 규칙
+ *  - 양자화: 정밀도 형식·PTQ/QAT·GPTQ/AWQ의 수치 원리면 AI·ML, TensorRT 엔진 빌드·캘리브레이터·레이어 폴백이면 07 하드웨어
  *  - 인지 vs 기하·측위·지도: 무엇인가(클래스·박스·트랙) vs 어디인가(좌표·자세·변환·거리·지도)
  *  - 통신 vs 임베디드: 상대가 컴퓨터·서버·프로세스면 통신, 센서·MCU·드라이버면 임베디드
  *  - AI·ML vs 배포: 질문의 주어가 모델·데이터면 AI·ML, 컴퓨터·컨테이너·네트워크면 배포
@@ -28,7 +31,7 @@
   const u = (id, title, level, desc, extra) => Object.assign({ id, title, level, desc }, extra || {});
 
   window.STUDY = {
-    version: '2026-12-13.3',
+    version: '2026-12-13.4',
 
     /* 화면 섹션. 분야는 section → order 순으로 표시합니다. */
     sections: [
@@ -149,6 +152,12 @@
               u('ai-multimodal', '멀티모달 (VLM·오디오·비디오)', '대학원', '비전 인코더-LLM 연결, 이미지 토큰화, 크로스모달 정렬과 환각.'),
               u('ai-agents', '에이전트 · 툴 사용 · 추론', '대학원', 'ReAct, 플래닝, 툴 호출, 장기기억, 평가(에이전트 벤치마크).'),
               u('ai-eval', '평가와 벤치마크 설계', '논문', '데이터 오염, 벤치마크 포화, human eval, 통계적 유의성.')
+            ]
+          },
+          {
+            name: '모델 경량화 · 최적화', units: [
+              u('ai-quantization', '모델 양자화 · 경량화 최적화', '대학원', 'FP32/FP16/BF16/INT8/INT4(NF4) 정밀도, PTQ·QAT·캘리브레이션, 이상치와 채널 단위 스케일, GPTQ·AWQ·SmoothQuant·KV cache 양자화, 그리고 온보드 Jetson에서 INT4가 오히려 느려지고 눈이 머는 역효과와 검증 게이트까지.', { ready: true, mins: 55 }),
+              u('ai-prune-distill', '프루닝 · 지식 증류 · 조건부 연산', '대학원', '비구조적·구조적 프루닝, 희소성과 하드웨어 이득의 간극, 증류 손실과 특징 정렬, 조기 종료·MoE 라우팅·토큰 병합으로 계산량 자체를 줄이는 법.')
             ]
           },
           {
