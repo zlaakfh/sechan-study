@@ -45,7 +45,7 @@
 - **`ai-quantization` — 모델 양자화 · 경량화 최적화** (`ai` › **모델 경량화 · 최적화** 새 그룹): FP32/FP16/BF16/FP8/INT8/INT4(NF4) 비트 배치와 표현 범위·정밀도, 파라미터 수에서 용량 계산(7B = FP16 14GB / INT8 7GB / INT4 3.5GB), 대칭·비대칭 양자화와 $s/2$ 오차 한계, PTQ vs QAT(가짜 양자화·STE), 캘리브레이션과 이상치(클리핑·per-channel·LLM.int8·SmoothQuant·AWQ), 스케일 단위(텐서·채널·그룹 128)의 오차-오버헤드 trade-off, GPTQ·AWQ·SmoothQuant·QLoRA·KIVI 지도, 디코드 대역폭 병목 vs prefill 연산 병목(Orin 205GB/s로 7B FP16 68ms/token 계산), Jetson 온보드에서 INT4가 메모리 -30%·지연 +42~138%·비전 타워 붕괴(허위 정지 77%)를 낸 GemNav(arXiv:2612.12066) 사례, 수치·과제·모달·OOD·blind gate 5단계 검증과 결정 트리. 시각화 `quantize`(이상치·비트·max vs 1% 클리핑: 0으로 뭉개지는 구간·SNR·per-group 비교), Python 2블록(표준 라이브러리 양자화 오차 시뮬레이션 + PyTorch/bitsandbytes 개념 코드).
 - **`ai-prune-distill` — 프루닝 · 지식 증류 · 조건부 연산**(예정): 비구조적·구조적 프루닝, 희소성과 하드웨어 이득의 간극, 증류, 조기 종료·MoE 라우팅·토큰 병합.
 - 경계: **정밀도 형식·PTQ/QAT·GPTQ/AWQ의 수치 원리 = 02 AI·ML**, **TensorRT 엔진 빌드·캘리브레이터·레이어 폴백 = 07 하드웨어(`hw-tensorrt`)**.
-- 캐시 버전 `?v=46`.
+- 캐시 버전 `?v=47`.
 
 ## 열린 단원(시범 3개 + 2차 패치 + 12-07 신규 2개 + 12-13 5차 1개)
 

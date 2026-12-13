@@ -1762,7 +1762,7 @@
           }
         } else {
           g.fillStyle = muted(); g.font = '12.5px -apple-system'; g.textAlign = 'left';
-          g.fillText('눈금 ' + (2 * Q.qmax + 1) + '개 — 화면에 그리기엔 너무 촘촘합니다', x0, yTop - 12);
+          g.fillText('눈금 ' + (2 * Q.qmax + 1) + '개 — 너무 촘촘해 선을 생략', x0, yTop - 12);
         }
 
         // 잘린 이상치
@@ -1773,7 +1773,7 @@
             g.beginPath(); g.moveTo(X(sg * Q.ref), yTop); g.lineTo(X(sg * Q.ref), yBase); g.stroke();
             g.setLineDash([]);
             g.fillStyle = '#ef4444'; g.font = '12.5px -apple-system'; g.textAlign = 'center';
-            g.fillText('잘린 이상치', X(sg * Q.ref), yTop - 4);
+            g.fillText('잘린 이상치', X(sg * Q.ref), yTop + 16);
           }
         }
 
