@@ -304,7 +304,7 @@
         '온보드(Jetson)에서 양자화가 역효과를 내는 조건과 수치·과제·모달·행동 5단계 검증 게이트를 설계한다'
       ],
       viz: [
-        { key: 'quantize', title: '양자화 눈금과 이상치', desc: '가중치 분포에 이상치 하나를 넣고 비트 폭·이상치 크기·스케일 기준(max vs 상위 1% 클리핑)을 바꿔 봅니다. 눈금이 성겨지며 작은 가중치가 0으로 뭉개지는 구간과, 그때 SNR·RMSE가 어떻게 무너지는지 확인하세요.' }
+        { key: 'quantize', title: '양자화 눈금과 이상치', desc: '가중치 분포에 이상치 하나를 넣고 비트 폭·이상치 크기·스케일 기준(max vs 상위 0.1% 클리핑)을 바꿔 봅니다. 눈금이 성겨지며 작은 가중치가 0으로 뭉개지는 구간과, 그때 SNR·RMSE가 어떻게 무너지는지 확인하세요.' }
       ],
       refs: [
         { title: 'Jacob et al., Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference (CVPR 2018)', url: 'https://arxiv.org/abs/1712.05877', note: '대칭·비대칭 affine 양자화와 fake quant의 원형. s·z 정의가 여기서 굳어졌습니다.' },

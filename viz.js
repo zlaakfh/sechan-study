@@ -1654,7 +1654,7 @@
       const st = { bits: 8, outl: 20, clip: 0 };
       const bits = ctrl('비트 폭 b', { min: 2, max: 8, step: 1, value: 8 });
       const outl = ctrl('이상치 크기 (× σ)', { min: 1, max: 20, step: 1, value: 20 });
-      const modeRow = chipRow(['max 기준', '상위 1% 클리핑'], 0, (i) => { st.clip = i; draw(); });
+      const modeRow = chipRow(['max 기준', '상위 0.1% 클리핑'], 0, (i) => { st.clip = i; draw(); });
       const readout = document.createElement('div');
       readout.className = 'vz-readout';
       const note = document.createElement('p');
@@ -1676,7 +1676,7 @@
         const qmax = Math.pow(2, st.bits - 1) - 1;
         const abs = w.map(Math.abs).sort((a, b) => a - b);
         let ref = abs[abs.length - 1];
-        if (st.clip) ref = abs[Math.max(0, Math.floor(abs.length * 0.99) - 1)];
+        if (st.clip) ref = abs[Math.max(0, Math.floor(abs.length * 0.999) - 1)];
         ref = Math.max(ref, 1e-6);
         const s = ref / qmax;
         const q = w.map((x) => Math.min(qmax, Math.max(-qmax, Math.round(x / s))));
@@ -1700,14 +1700,17 @@
         };
       }
 
-      function groupMetrics(w) {
+      function groupDq(w) {
         const qmax = Math.pow(2, st.bits - 1) - 1, G = 32, dq = [];
         for (let i = 0; i < w.length; i += G) {
           const g = w.slice(i, i + G);
           const s = Math.max(Math.max.apply(null, g.map(Math.abs)) / qmax, 1e-6);
           g.forEach((x) => dq.push(Math.min(qmax, Math.max(-qmax, Math.round(x / s))) * s));
         }
-        return metrics(w, dq);
+        return dq;
+      }
+      function withoutOutlier(arr) {
+        return arr.filter((v, i) => i !== OUT_IDX);
       }
 
       function draw() {
@@ -1718,8 +1721,10 @@
 
         const w = weights();
         const Q = quantize(w);
-        const M = metrics(w, Q.dq);
-        const GM = groupMetrics(w);
+        const wNo = withoutOutlier(w), qNo = withoutOutlier(Q.dq);
+        const MN = metrics(wNo, qNo);
+        const GM = metrics(wNo, withoutOutlier(groupDq(w)));
+        const outErr = Math.abs(w[OUT_IDX] - Q.dq[OUT_IDX]);
 
         /* ── 왼쪽: 분포와 양자화 눈금 ── */
         const x0 = 52, x1 = 372, yTop = 34, yBase = 292;
@@ -1805,14 +1810,14 @@
 
         readout.textContent =
           'b = ' + st.bits + 'bit · qmax = ' + Q.qmax + ' · 스케일 s = ' + Q.s.toFixed(4) + '\n' +
-          '0으로 뭉갠 비율 ' + M.zeros.toFixed(1) + '% · 최대오차 ' + M.max.toFixed(3) + '\n' +
-          'RMSE ' + M.rmse.toFixed(4) + ' · SNR ' + M.snr.toFixed(1) + ' dB\n' +
-          '같은 비트 per-group(32): SNR ' + GM.snr.toFixed(1) + ' dB';
+          '이상치 제외 SNR ' + MN.snr.toFixed(1) + ' dB · 0으로 뭉갠 비율 ' + MN.zeros.toFixed(1) + '%\n' +
+          '이상치 오차 ' + outErr.toFixed(3) + ' (원래 ' + w[OUT_IDX].toFixed(3) + ' → ' + Q.dq[OUT_IDX].toFixed(3) + ')\n' +
+          '같은 비트 per-group(32): 이상치 제외 SNR ' + GM.snr.toFixed(1) + ' dB';
 
-        if (!st.clip && M.zeros > 50) {
+        if (!st.clip && MN.zeros > 50) {
           note.textContent = '이상치 하나가 스케일을 키워 절반 이상의 가중치가 0이 되었습니다. 비트를 올리거나, 클리핑·그룹 스케일로 눈금을 나눠야 합니다.';
         } else if (st.clip) {
-          note.textContent = '상위 1%를 잘라 스케일을 낮췄습니다. 다수는 살아나지만 잘린 이상치는 그만큼의 오차를 감수합니다. 어느 쪽이 과제에 덜 치명적인지는 지표로 확인하세요.';
+          note.textContent = '상위 0.1%(사실상 이상치 하나)를 잘라 스케일을 낮췄습니다. 다수는 살아나지만 잘린 이상치는 그만큼의 오차를 감수합니다. 어느 쪽이 과제에 덜 치명적인지는 지표로 확인하세요.';
         } else {
           note.textContent = '눈금이 충분히 촘촘합니다. 실제 모델에서는 여기에 더해 활성 이상치와 채널별 분포 차이가 문제가 되므로, 채널·그룹 단위 스케일과 캘리브레이션을 함께 봐야 합니다.';
         }
